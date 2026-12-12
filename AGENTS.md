@@ -1,9 +1,17 @@
 # Maintaining the skills in this repository
 
-This repository contains two Agent Skills maintained by the user:
+This repository contains ten Agent Skills maintained by the user:
 
 - `xsharp/` — X# application development skill (`xsharp/SKILL.md` and `xsharp/references/`).
 - `vfp-verify/` — Visual FoxPro 9 oracle verification skill (`vfp-verify/SKILL.md` and `vfp-verify/scripts/run-vfp9-oracle.ps1`).
+- `xsharp-probe/` — Disposable `%TEMP%` X# scratch runner and differential harness (`xsharp-probe/SKILL.md`, `scripts/run-xsharp-probe.ps1`).
+- `dbf-inspect/` — Read-only binary inspector for `.dbf`, `.dbc`, `.fpt`, `.dbt`, `.cdx`, and `.ntx` files (`dbf-inspect/SKILL.md`, `scripts/inspect-dbf.ps1`).
+- `xsharp-compiler-dev/` — X# compiler, runtime, and test suite contributor workflow (`xsharp-compiler-dev/SKILL.md`, `references/repo-map-and-workflows.md`).
+- `xsharp-migrate-audit/` — Read-only static migration readiness auditor for legacy VO/VFP/non-SDK `.xsproj` codebases (`xsharp-migrate-audit/SKILL.md`, `scripts/audit-xsharp-migration.ps1`).
+- `xsharp-ppo-debug/` — Preprocessor `.ppo` and `.rsp` forensic debugger (`xsharp-ppo-debug/SKILL.md`, `scripts/inspect-ppo.ps1`).
+- `xsharp-il-inspect/` — Read-only ECMA-335 PE/CLI metadata and hot-path scanner for compiled X# assemblies (`xsharp-il-inspect/SKILL.md`, `scripts/inspect-xsharp-assembly.ps1`).
+- `csharp-to-xsharp/` — Disciplined C# → pure-X# 3.x porting workflow and pre-compile linter (`csharp-to-xsharp/SKILL.md`, `scripts/lint-xsharp.ps1`).
+- `xsharp-review/` — X#-specific code and PR diff reviewer for silent compile-clean bugs (`xsharp-review/SKILL.md`, `scripts/scan-xsharp-diff.ps1`).
 
 ## Shared rules (all skills)
 
@@ -60,3 +68,13 @@ This repository contains two Agent Skills maintained by the user:
 - Treat surprising or invalid-scope VFP9 outputs as **observed behavior to investigate**, not automatically as X# compatibility rules.
 - When a verified VFP9 finding belongs in durable X# FoxPro guidance (such as `xsharp/references/foxpro-vfp.md`), update `xsharp/` under its evidence rules and clearly distinguish observed VFP9 behavior from X# runtime behavior.
 - After editing `vfp-verify/scripts/run-vfp9-oracle.ps1`, validate PowerShell parsing (`[System.Management.Automation.Language.Parser]::ParseFile(...)`); only run a live COM oracle smoke test when VFP9 is available locally and confirm no files are created in the workspace.
+
+## Maintaining the companion X# skills (`xsharp-probe/`, `dbf-inspect/`, `xsharp-compiler-dev/`, `xsharp-migrate-audit/`, `xsharp-ppo-debug/`, `xsharp-il-inspect/`, `csharp-to-xsharp/`, `xsharp-review/`)
+
+### Shared companion-skill invariants
+
+- **Zero external third-party dependencies**: Keep all helper scripts compatible with **Windows PowerShell 5.1 as well as PowerShell 7+** using only standard `.NET` BCL (and embedded C# 5 `Add-Type` helpers where binary or PE metadata parsing is needed). Avoid PS 7+-only syntax (`??`, `?:` ternary, `&&`/`||`, `-AsHashtable`), and guard single-line array returns with unary `,` so PowerShell does not unwrap 1-element arrays.
+- **Strictly read-only & lock-free**: Inspection, audit, lint, and review scripts (`dbf-inspect`, `xsharp-migrate-audit`, `xsharp-il-inspect`, `csharp-to-xsharp`, `xsharp-review`, and file-mode `xsharp-ppo-debug`) must never modify user files and must open binary/text files with `FileMode.Open, FileAccess.Read, FileShare.ReadWrite` so live tables or assemblies are never locked.
+- **Disposable `%TEMP%` staging & bounded execution**: Build/execution scripts (`xsharp-probe`, project-mode `xsharp-ppo-debug`) must stage exclusively in a unique `%TEMP%` folder (redirecting `BaseIntermediateOutputPath` and `OutputPath` for `xsharp-ppo-debug`), enforce bounded timeouts with process-tree termination on timeout, avoid PowerShell event-job wrappers (`Register-ObjectEvent` / `Remove-Job`), and remove temporary staging folders in `finally`.
+- **Clean boundaries**: Keep compiler/runtime repo contribution instructions inside `xsharp-compiler-dev/` (never merge them into `xsharp/`). Keep C# syntax tables inside `xsharp/references/csharp-to-xsharp.md` and keep `csharp-to-xsharp/` focused on the operational porting + linting workflow.
+- **Verification after edits**: After modifying any script under these skills, run `[System.Management.Automation.Language.Parser]::ParseFile(...)` across all `.ps1` files, run targeted live smoke tests in `%TEMP%` / scratch directories outside the repository, and verify zero files are left in the workspace.
