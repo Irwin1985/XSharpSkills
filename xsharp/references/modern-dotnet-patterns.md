@@ -286,7 +286,51 @@ PUBLIC CLASS CalculatorTests
 END CLASS
 ```
 
-Run tests with `dotnet test`. (On `.NET Framework` test targets like `net472`, `OutputType=Library` alone is sufficient without a stub `Start`.)
+Run tests with `dotnet test`. (On `.NET Framework` test targets like `net472`, `OutputType=Library` alone is sufficient without a stub `Start`. NUnit `[Test];` and MSTest `[TestClass];` / `[TestMethod];` projects on `.NET 8+` need the same `<GenerateProgramFile>false</GenerateProgramFile>` + stub `Start` setup.)
+
+### Async tests, mocking (`NSubstitute`), and ASP.NET Core `WebApplicationFactory`
+
+For ASP.NET Core integration tests (`Microsoft.AspNetCore.Mvc.Testing`), declare a small non-static anchor class (`PUBLIC CLASS ApiMarker END CLASS`) in the Web API project—X#'s generated `Functions` entry class is `STATIC` and cannot be passed as a generic type argument (`WebApplicationFactory<Functions>` fails with `error XS0718: static types cannot be used as type arguments`):
+
+```xsharp
+USING System
+USING System.Net
+USING System.Threading.Tasks
+USING Microsoft.AspNetCore.Mvc.Testing
+USING NSubstitute
+USING MyWebApi
+USING Xunit
+
+NAMESPACE MyApp.Tests
+
+PUBLIC CLASS AsyncAndMockTests
+    [Fact];
+    PUBLIC ASYNC METHOD ValidateAsync_ThrowsOnBlank() AS Task
+        AWAIT Assert.ThrowsAsync<ArgumentException>({ => ValidateAsync("  ") })
+    END METHOD
+
+    [Fact];
+    PUBLIC METHOD NSubstitute_MocksInterface() AS VOID
+        VAR store := Substitute.For<ITodoStore>()
+        store:GetAll():Returns(<TodoItem>{TodoItem{1, "Ship X#", FALSE}})
+
+        VAR items := store:GetAll()
+        Assert.Single(items)
+        Assert.Equal("Ship X#", items[0]:Title)
+    END METHOD
+END CLASS
+
+PUBLIC CLASS WebApiIntegrationTests(factory AS WebApplicationFactory<ApiMarker>) ;
+    IMPLEMENTS IClassFixture<WebApplicationFactory<ApiMarker>>
+
+    [Fact];
+    PUBLIC ASYNC METHOD HealthEndpoint_ReturnsOk() AS Task
+        USING VAR client := factory:CreateClient()
+        VAR response := AWAIT client:GetAsync("/health")
+        Assert.Equal(HttpStatusCode.OK, response:StatusCode)
+    END METHOD
+END CLASS
+```
 
 ## Multi-language .NET solutions (X# ↔ C# interop)
 
@@ -295,7 +339,8 @@ X# compiles to standard IL assemblies and interoperates directly with C# project
 - **X# calling C#**: Reference the `.csproj` from `.xsproj`, import its namespace with `USING`, and call types, generics, records, async methods, and extension methods directly.
 - **C# calling X#**:
   - X# `CLASS`, `RECORD`, `STRUCTURE`, `INTERFACE`, and `ENUM` types appear as ordinary .NET types in their declared namespace.
-  - Top-level X# `FUNCTION` and `GLOBAL` declarations compile into a static class named **`Functions`** inside the file's namespace (or global namespace if none is declared). For example, `PUBLIC FUNCTION MakeGreeting(name AS STRING) AS Greeting` inside `NAMESPACE XsLib` is called from C# as `XsLib.Functions.MakeGreeting("World")` (or `Functions.MakeGreeting(...)` after `using XsLib;`).
+  - Top-level X# `FUNCTION` and `GLOBAL` declarations compile into a static class named **`Functions`** inside the file's namespace (or `<AssemblyName>.Functions` / global `Functions` when no namespace is declared; file-scoped `STATIC FUNCTION`/`STATIC GLOBAL` compile into `Functions$<FileName>$`). For example, `PUBLIC FUNCTION MakeGreeting(name AS STRING) AS Greeting` inside `NAMESPACE XsLib` is called from C# as `XsLib.Functions.MakeGreeting("World")`.
+  - **Startup `INIT1`–`INIT3` caveat with C# hosts**: When an X# executable starts, the X# compiler synthesizes `<Module>.$AppInit()` to run `INIT1`–`INIT3` procedures across referenced assemblies. A **C# host executable does not synthesize `$AppInit()`**—avoid relying on `INIT1`–`INIT3` side effects in X# libraries consumed by C# apps, or expose an explicit initialization method.
   - Keep consistent **PascalCase** spelling on public X# APIs because C# callers are case-sensitive even when the X# project is case-insensitive.
   - Convert xBase runtime types (`USUAL`, `ARRAY`, `DATE`, `SYMBOL`) to standard .NET types (`STRING`, `INT`, `DateTime`, `IReadOnlyList<T>`) at public boundaries consumed by C#.
   - Keep C# and X# in separate `<ProjectReference>` projects so X# projects stay pure X# with clean tooling and builds.
@@ -428,4 +473,4 @@ END FUNCTION
   ```
 - See [data-access.md](data-access.md) for ADO.NET, RDD workarea events, and `XSharp.SQLRdd`, and [modernizing-legacy-code.md](modernizing-legacy-code.md) for step-by-step legacy migration.
 
-Verified on X# 3.1 (.NET 8): Core console, ASP.NET Core Web API (`Microsoft.NET.Sdk.Web`), Hosted Services / `IOptions<T>` / `ILogger<T>` / typed `HttpClient`, EF Core (`DbContext` + LINQ), xUnit (`dotnet test`), C#↔X# `ProjectReference` interop, WinForms (`dotnet build`), and pure-code WPF (`dotnet build`).
+Verified on X# 3.1 (.NET 8): Core console, ASP.NET Core Web API (`Microsoft.NET.Sdk.Web`), Hosted Services / `IOptions<T>` / `ILogger<T>` / typed `HttpClient`, EF Core (`DbContext` + LINQ), xUnit (`dotnet test`, async `Assert.ThrowsAsync`, `NSubstitute`, `WebApplicationFactory<ApiMarker>`), C#↔X# `ProjectReference` interop, WinForms (`dotnet build`), and pure-code WPF (`dotnet build`).

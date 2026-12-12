@@ -42,6 +42,42 @@ END METHOD
 - `BEGIN FIXED LOCAL p := ... AS Type PTR ... END FIXED` pins managed objects/arrays while taking an explicitly typed pointer. Do not retain pinned pointers past `END FIXED`.
 - `STACKALLOC` allocates unmanaged stack memory inside an unsafe context (for modern safe buffer slicing without `unsafe`, prefer `Span<T>` / `ReadOnlySpan<T>`).
 
+## COM and OLE Automation (Windows)
+
+For Windows-only COM automation (Office, VFP9 runtime, registered ActiveX/COM servers) in modern Core X#, activate via `Type.GetTypeFromProgID` + `Activator.CreateInstance`, invoke through `DYNAMIC`, mark entry threads `[STAThread];` when required by the server, and release the RCW in `FINALLY`:
+
+```xsharp
+USING System
+USING System.Runtime.InteropServices
+USING System.Runtime.Versioning
+
+[SupportedOSPlatform("windows")];
+PUBLIC STATIC CLASS ComAutomationHelper
+    PUBLIC STATIC METHOD DescribeProgId(progId AS STRING) AS STRING
+        VAR comType := Type.GetTypeFromProgID(progId)
+        IF comType IS NULL
+            THROW InvalidOperationException{i"COM ProgID not registered: {progId}"}
+        ENDIF
+        LOCAL comObj := NULL AS OBJECT?
+        TRY
+            comObj := Activator.CreateInstance(comType)
+            IF comObj IS NULL
+                THROW InvalidOperationException{i"Could not instantiate: {progId}"}
+            ENDIF
+            LOCAL app := (DYNAMIC) comObj AS DYNAMIC
+            RETURN (STRING) app:ToString()
+        FINALLY
+            IF comObj IS NOT NULL .AND. Marshal.IsComObject(comObj)
+                Marshal.FinalReleaseComObject(comObj)
+            ENDIF
+        END TRY
+    END METHOD
+END CLASS
+```
+
+- **Architecture / bitness**: Out-of-process COM servers can cross bitness, whereas **in-process 32-bit COM DLLs** require `<PlatformTarget>x86</PlatformTarget>`. Guard Windows-only calls with `OperatingSystem.IsWindows()`.
+- **Legacy VO / VFP COM**: Ported VO apps often use VOSDK `OleAutoObject`; VFP-dialect code uses `CreateObject("ProgID")`. Never assume a local COM ProgID is registered in every environment—check availability and report missing registrations cleanly.
+
 ## Legacy VO and FoxPro DLL declarations
 
 Existing VO and FoxPro codebases use dialect-specific external declarations:
@@ -55,4 +91,5 @@ Existing VO and FoxPro codebases use dialect-specific external declarations:
   ```xsharp
   DECLARE INTEGER GetCurrentProcessId IN kernel32.dll
   ```
-- **VO `VOSTRUCT`, `UNION`, and `PSZ`**: Legacy unsafe layout types and null-terminated string pointers (`PSZ`, `MemAlloc`, `MemFree`, `String2Psz`). Treat buffer ownership, encoding, and lifetime as explicit—compiler cast acceptance does not guarantee ABI layout correctness. Always test native calls on the target architecture (`x64` vs `x86`).
+- **VO `VOSTRUCT`, `UNION`, and `PSZ`**: Legacy unsafe layout types and null-terminated string pointers (`PSZ`, `MemAlloc`, `MemFree`, `String2Psz`). Treat buffer ownership, encoding, and lifetime as explicit—compiler cast acceptance does not guarantee ABI layout correctness.
+  - **`PSZ(_CAST, "literal")` vs `String2Psz("literal")`**: `PSZ(_CAST, ...)` caches an unmanaged allocation in `Xs$PSZLiteralsTable` for the **entire process lifetime**; prefer `String2Psz(...)` for call-scoped native strings (the compiler emits a `TRY ... FINALLY` calling `String2PszRelease` when the routine exits). Always test native calls on the target architecture (`x64` vs `x86`).

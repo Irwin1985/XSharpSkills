@@ -69,7 +69,14 @@ For recommended greenfield modern `.xsproj` recipes and ASP.NET Core / xUnit / C
 3. **Override a property temporarily** (for diagnostics or testing only): `dotnet build -p:PPO=true` or `dotnet build -p:AZ=true`.
 4. **Separate build vs runtime validation**: Report the exact command and outcome; a successful `dotnet build` proves compilation, not runtime behavior.
 5. **Do not silently alter project defaults**: Never flip `<Dialect>`, `<TargetFramework>`, `<AZ>`, or `<VO*>` flags on an existing project just to silence an isolated error without checking downstream compatibility.
-6. **If X# targets or the SDK are missing**: Report the missing prerequisite clearly; do not fall back to Visual Studio build workflows in this skill.
+6. **Solutions, `Directory.Build.props`, and NuGet packaging**:
+   - Manage solutions with standard CLI commands (`dotnet new sln`, `dotnet sln add MyApp/MyApp.xsproj`).
+   - Share common X# compiler properties (`Dialect`, `AZ`, `AllowDot`, `ModernSyntax`, `EnforceOverride`, `Nullable`, `ImplicitUsings`) across a multi-project repo in `Directory.Build.props` (X# 3.1 preserves user-defined `DefaultItemExcludes` from `Directory.Build.props`).
+   - Author and pack X# class libraries into NuGet packages with `dotnet pack -c Release` after setting `<PackageId>`, `<Version>`, and optionally `<GenerateDocumentationFile>true</GenerateDocumentationFile>`.
+7. **Build-host vs runtime-host reality (CI/CD & Docker)**:
+   - Compiling `.xsproj` projects requires an environment with the **X# compiler and MSBuild targets installed**; stock Linux container images such as `mcr.microsoft.com/dotnet/sdk:8.0` do **not** include X# targets out of the box—do not generate a `Dockerfile` that runs `dotnet build MyApp.xsproj` inside a vanilla Linux SDK image without verifying X# build tooling is installed there.
+   - Compiled **pure-Core** (and `.NET 8+` `XSharp.RT`-backed) X# assemblies **run cross-platform** on Linux, macOS, and containers: publish on a build host with X# targets (`dotnet publish MyApp.xsproj -c Release -r linux-x64 --no-self-contained -o publish/`), then copy `publish/` into `mcr.microsoft.com/dotnet/aspnet:8.0` or `runtime:8.0`.
+8. **If X# targets or the SDK are missing**: Report the missing prerequisite clearly; do not fall back to Visual Studio build workflows in this skill.
 
 ## Code formatting, `.editorconfig`, and Roslyn analyzers
 

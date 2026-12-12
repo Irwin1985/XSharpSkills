@@ -35,20 +35,20 @@ Use this skill for X# application code, modern .NET workflows, legacy modernizat
 - [language-core.md](references/language-core.md) — Grammar coverage map across all language references.
 
 ### Modern .NET projects, apps, and modernization
-- [modern-dotnet-patterns.md](references/modern-dotnet-patterns.md) — Pure-X# greenfield `.xsproj` profile, ASP.NET Core, Hosted Services/DI/Logging/`HttpClient`, EF Core, `System.Text.Json`, xUnit `dotnet test`, WinForms/WPF on `net8.0-windows`, and C# ↔ X# `ProjectReference` interop.
+- [modern-dotnet-patterns.md](references/modern-dotnet-patterns.md) — Pure-X# greenfield `.xsproj` profile, ASP.NET Core, Hosted Services/DI/Logging/`HttpClient`, EF Core, `System.Text.Json`, xUnit/`NSubstitute`/`WebApplicationFactory`, WinForms/WPF on `net8.0-windows`, and C# ↔ X# `ProjectReference` interop.
 - [modernizing-legacy-code.md](references/modernizing-legacy-code.md) — 3-stage playbook for upgrading legacy `.xsproj`/VO/VFP/Vulcan code to SDK-style `.NET 8+` (including `AZ` audit and safe before→after refactorings).
-- [projects-and-builds.md](references/projects-and-builds.md) — SDK-style `.xsproj` layouts, template discovery (`dotnet new list xs`), `dotnet` CLI workflows, all 12 X# `.editorconfig` properties, and Roslyn analyzers.
+- [projects-and-builds.md](references/projects-and-builds.md) — SDK-style `.xsproj` layouts, template discovery (`dotnet new list xs`), `dotnet` CLI / CI / Docker / `dotnet pack`, `Directory.Build.props`, all 12 X# `.editorconfig` properties, and Roslyn analyzers.
 - [compiler-options.md](references/compiler-options.md) — Complete MSBuild property and `xsc` switch reference (modern, diagnostics, and VO/FoxPro/XPP compatibility) plus `#pragma` directives.
 - [preprocessor-and-commands.md](references/preprocessor-and-commands.md) — Preprocessor directives, built-in macros (`__XSHARP3__`, `__DIALECT_*__`, `__ARRAYBASE__`), UDC commands, and `/ppo` expansion.
-- [deployment-and-debugging.md](references/deployment-and-debugging.md) — Common `XSxxxx` compiler diagnostics & fixes, `.rsp`/`.ppo` triage, and `dotnet publish` / AOT cautions.
+- [deployment-and-debugging.md](references/deployment-and-debugging.md) — Common `XSxxxx` compiler diagnostics & fixes, compiler-generated classes/`INIT` hooks, `.rsp`/`.ppo` triage, and `dotnet publish` / cross-platform / AOT cautions.
 
 ### Dialects, runtime, data, and native interop
 - [dialects.md](references/dialects.md) — 7-dialect comparison matrix (`Core`, `XBaseNet`, `VO`, `Vulcan`, `FoxPro`, `XPP`, `Harbour`) and dialect selection guidance.
 - [common-runtime.md](references/common-runtime.md) — X# 3 NuGet packages, modern .NET vs `XSharp.RT` APIs, `RuntimeState` settings, `ErrorBlock()`, and shared runtime source starting points.
 - [data-access.md](references/data-access.md) — Modern ADO.NET/Dapper/EF Core, DBF/RDD drivers (`CodePagesEncodingProvider` on .NET 8+), workarea events (`CoreDb.Notify`/`IDbNotify`), `XSharp.Data`, `XSharp.SQLRdd`, and VOSDK `DBServer`.
-- [interop-and-unsafe.md](references/interop-and-unsafe.md) — Modern `[DllImport]` / `EXTERN`, `BEGIN UNSAFE`/`FIXED`, `PTR`/`NINT`, and legacy VO `_DLL` / FoxPro `DECLARE`.
+- [interop-and-unsafe.md](references/interop-and-unsafe.md) — Modern `[DllImport]` / `EXTERN`, `BEGIN UNSAFE`/`FIXED`, Windows COM automation (`DYNAMIC`), `PTR`/`NINT`, and legacy VO `_DLL` / `PSZ` / FoxPro `DECLARE`.
 - [vo.md](references/vo.md) — Visual Objects types (`USUAL`, `ARRAY`, `CODEBLOCK`), `CLIPPER`/`Send`/`ErrorBlock`, locale, DBF work areas, and VOSDK/porting patterns.
-- [foxpro-vfp.md](references/foxpro-vfp.md) — Visual FoxPro `DEFINE CLASS`, `/fox3`, `DataSession`, `XSharp.VFP`, and `XSharp.VFP.UI`.
+- [foxpro-vfp.md](references/foxpro-vfp.md) — Visual FoxPro `DEFINE CLASS`, `/fox3`, cursors/SQL (`CREATE CURSOR`/`SELECT`/`SCAN`), `TRY/CATCH`, `DataSession`, `XSharp.VFP`, and `XSharp.VFP.UI`.
 - [xpp-and-harbour.md](references/xpp-and-harbour.md) — Xbase++ (`CLASS ... FROM ... ENDCLASS`, `EXPORTED:`, `INLINE METHOD`, `::`, `SYNC`, `Main()`, `XSharp.XPP`) and Harbour (`XSharp.Harbour`) syntax and runtime notes.
 
 ### Evidence and skill maintenance

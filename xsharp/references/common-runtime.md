@@ -59,8 +59,9 @@ When maintaining existing xBase code, **do not blindly substitute .NET APIs** wi
 - `CURRENCY` values have fixed-scale rounding semantics; check conversion boundaries when interoperating with `.NET` `DECIMAL` or `REAL8`.
 - Always save and restore temporary date/numeric settings in `FINALLY` blocks; see [vo.md](vo.md#dates-locale-and-legacy-apis) for a save/restore example.
 
-### Files, macros, symbols, and codeblocks
-- xBase file functions (`FOpen`, `FCreate`, `FRead`, `FWrite`, `FSeek`, `FClose`) use integer xBase handles and `FError()` status codes rather than .NET `FileStream` exceptions. Check callers before migrating to `System.IO`.
+### Files, memory, macros, symbols, and codeblocks
+- xBase file functions (`FOpen`, `FCreate`, `FRead`, `FWrite`, `FSeek`, `FClose`) use `XSharp.Core` managed `FileStream` tables and `FError()` status codes rather than .NET `FileStream` exceptions. **Important VO migration difference**: unlike original VO, the `IntPtr` handle returned by `FOpen()`/`FCreate()` is an internal table key—**not** a Win32 OS file handle—so never pass it to Win32 P/Invoke APIs.
+- Unmanaged static memory (`MemAlloc`/`MemFree`) uses `Marshal.AllocHGlobal` with guard blocks; unlike original VO, closing a memory group does not automatically free its blocks. Use `MemTrace(TRUE)` and `MemWalk(callback)` (where `callback` is `FUNCTION Walker(pMem AS PTR, nSize AS DWORD) AS LOGIC`) to audit unreleased allocations.
 - `MCompile()` and `MExec()` (and `&` macro evaluation) compile and execute strings dynamically via `XSharp.MacroCompiler`. Never pass untrusted input into macro evaluation. Custom macro error handling can be registered via `RuntimeState.MacroCompilerErrorHandler`.
 - `ErrorBlock()` gets or replaces the active runtime error handler callback; always restore the previous `CODEBLOCK` in `FINALLY`.
 - `#Name` creates a `SYMBOL` literal. A `CODEBLOCK` (`{|x| x + 1}`) is invoked with `Eval(cb, args...)` and inspected with `CParamCount(cb)`. In X# 3.1, nested codeblocks in macro scripts can access surrounding locals. See [advanced.md](advanced.md) for `.NET` lambdas vs xBase codeblocks.
