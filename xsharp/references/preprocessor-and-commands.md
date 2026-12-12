@@ -63,6 +63,7 @@ Standard .NET TFM defines (such as `NET8_0_OR_GREATER`, `NET10_0_OR_GREATER`, `N
 - **Statements** (`IF`, `SWITCH`, `FOR`, `FOREACH`, `TRY`, `CLASS`, `RECORD`, `LOCAL`, `RETURN`, etc.) are built into the X# parser and work across dialects (including Core).
 - **Commands** (`USE`, `REPLACE`, `APPEND BLANK`, `SET ORDER`, `WAIT`, `ACCEPT`, etc.) are **not** parser keywords—they are `#command` / `#translate` UDCs loaded from a standard header file (default `XSharpDefs.xh` or dialect headers) and expanded into runtime function calls.
 - **Core dialect rarely defines UDCs** (except standard `TEXT TO ... ENDTEXT`), though understanding UDC syntax is essential when reading or debugging `.xh`/`.ch` headers in existing codebases.
+- **Standard header dispatch order (`XSharpDefs.xh`)**: Unless `<NoStandardDefs>true</NoStandardDefs>` is set, `XSharpDefs.xh` is auto-included at the top of every `.prg` in a deliberate LIFO override order: common `TEXT TO` → non-Core runtime UDCs (`ACCEPT`, `WAIT`, `DEFAULT`, `STORE`, `RUN`, etc.) → `dbcmd.xh` (generic DBF commands) → `memvar.xh` (when `__MEMVAR__` is defined) → dialect-specific command headers (`XbasePPCmd.xh`, `FoxProCmd.xh`, or `HarbourCmd.xh`, which override `dbcmd.xh` via LIFO) → `set.xh` → **`CustomDefs.xh`**. Placing a project-specific `CustomDefs.xh` on `IncludePaths` lets a repository add or override project-wide UDCs cleanly without editing compiler headers or touching every `.prg`.
 
 ### Reading `#command` and `#translate` UDC rules
 

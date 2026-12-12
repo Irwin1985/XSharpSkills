@@ -186,6 +186,14 @@ END FUNCTION
 ```
 
 - **Case-insensitivity shadowing trap**: Never write `USING VAR host := builder:Build()` in the same method as `Host.CreateApplicationBuilder(args)`—because X# is case-insensitive by default, `host` shadows the static `Host` type and fails with `error XS0841: Cannot use local variable 'Host' before it is declared`. Use a distinct name such as `appHost`.
+- **High-performance structured logging (`LoggerMessage.Define`) & testable time (`TimeProvider`)**: Because C#'s `[LoggerMessage]` Roslyn source generator does not emit code in pure `.xsproj` builds, cache `LoggerMessage.Define<...>` delegates in `PRIVATE STATIC INITONLY` fields for zero-allocation structured logging on hot paths. On `.NET 8+`, inject `TimeProvider` (register `TimeProvider.System` in DI) instead of calling `DateTime.UtcNow` directly so time-dependent logic stays unit-testable:
+  ```xsharp
+  PRIVATE STATIC INITONLY _logProcessed := LoggerMessage.Define<STRING, INT>( ;
+      LogLevel.Information, ;
+      EventId{1001, "ItemProcessed"}, ;
+      "Processed {Name} with count {Count}") AS Action<ILogger, STRING, INT, Exception?>
+  // Invoke: _logProcessed(logger, name, count, NULL)
+  ```
 
 ## Entity Framework Core
 
@@ -297,7 +305,7 @@ PUBLIC CLASS CalculatorTests
 END CLASS
 ```
 
-Run tests with `dotnet test`. (On `.NET Framework` test targets like `net472`, `OutputType=Library` alone is sufficient without a stub `Start`. NUnit `[Test];` and MSTest `[TestClass];` / `[TestMethod];` projects on `.NET 8+` need the same `<GenerateProgramFile>false</GenerateProgramFile>` + stub `Start` setup.)
+Run tests with `dotnet test`. To test `INTERNAL` X# types from a test assembly without hand-writing assembly attributes, add `<InternalsVisibleTo Include="MyApp.Tests" />` inside an `<ItemGroup>` in the library `.xsproj`. (On `.NET Framework` test targets like `net472`, `OutputType=Library` alone is sufficient without a stub `Start`. NUnit `[Test];` and MSTest `[TestClass];` / `[TestMethod];` projects on `.NET 8+` need the same `<GenerateProgramFile>false</GenerateProgramFile>` + stub `Start` setup.)
 
 ### Async tests, mocking (`NSubstitute`), and ASP.NET Core `WebApplicationFactory`
 

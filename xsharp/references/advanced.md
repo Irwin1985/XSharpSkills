@@ -25,7 +25,7 @@ PUBLIC STATIC CLASS Utilities
 END CLASS
 ```
 
-Supported constraints: `CLASS`, `STRUCTURE` (or `STRUCT`), a base class or interface name, and `NEW()`. Multiple constraints for one type parameter are comma-separated (`WHERE T IS CLASS, IDisposable, NEW()`); multiple type parameters repeat `WHERE U IS ...`. C# 7.3+ / 8+ constraints `notnull` (`XS0246`), `unmanaged` (`XS0246`), and `class?` (`XS9002`) are **not** supported in X# 3.1 syntax.
+Supported constraints: `CLASS`, `STRUCTURE` (or `STRUCT`), a base class or interface name, and `NEW()`. Multiple constraints for one type parameter are comma-separated (`WHERE T IS CLASS, IDisposable, NEW()`); multiple type parameters repeat `WHERE U IS ...`. C# 7.3+ / 8+ constraints `notnull` (`XS0246`), `unmanaged` (`XS0246`), and `class?` (`XS9002`) are **not** supported in X# 3.1 syntax; when implementing a .NET BCL interface method that carries `where T : notnull` (such as `ILogger.BeginScope<TState>`), use an **explicit interface implementation** (`METHOD ILogger.BeginScope<TState>(state AS TState) AS IDisposable?`) so constraints are inherited automatically without `error XS0425`.
 
 ## Delegates, lambdas, and xBase codeblocks
 

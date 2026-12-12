@@ -30,7 +30,7 @@ END CLASS
 ```
 
 - Records must still close with `END RECORD` (or `END CLASS` for `RECORD CLASS`, `END STRUCTURE` for `RECORD STRUCTURE`).
-- Primary-constructor `INHERIT Base(arg)` chaining is **not** supported in X# 3.1 syntax; when forwarding arguments to a base constructor (such as EF Core `DbContext(options)`), write an explicit `CONSTRUCTOR(...)` calling `SUPER(...)`.
+- **Record inheritance & base constructors**: `PUBLIC RECORD SubRec INHERIT BaseRec` is supported (including value equality across inherited properties). Primary-constructor `INHERIT Base(arg)` chaining is **not** supported in X# 3.1 syntax; when inheriting from a positional base record or forwarding arguments to a base constructor (such as EF Core `DbContext(options)`), write an explicit `CONSTRUCTOR(...)` calling `SUPER(...)`.
 - X# does **not** have C#'s record `with { ... }` clone expression (`WITH` is a member-shorthand statement block); construct a new record instance or expose a helper method when copying with modifications.
 
 ## Classes, structures, interfaces, and enums
@@ -214,7 +214,7 @@ PUBLIC CLASS LegacyService
 END CLASS
 ```
 
-Multiple attributes can be comma-separated inside one `[Attr1, Attr2];` block or stacked on separate `;`-terminated lines. Supported targets include `assembly:`, `module:`, `class:`, `method:`, `property:`, `field:`, `return:`, `param:`, `event:`, `enum:`, `interface:`, `structure:`, `constructor:`, and `delegate:`—including `[field: NonSerialized];` on auto-properties, `[return: MaybeNull];` on methods, and `[property: JsonPropertyName("item_id")]` directly on `RECORD` primary-constructor parameters (`PUBLIC RECORD Item([property: JsonPropertyName("item_id")] Id AS INT)`).
+Multiple attributes can be comma-separated inside one `[Attr1, Attr2];` block or stacked on separate `;`-terminated lines. Supported targets include `assembly:`, `module:`, `class:`, `method:`, `property:`, `field:`, `return:`, `param:`, `event:`, `enum:`, `interface:`, `structure:`, `constructor:`, and `delegate:`—including `[field: NonSerialized];` on auto-properties, `[return: MaybeNull];` on methods, `[NotNullWhen(TRUE)]` inline on `OUT` parameters for `TryGet*` methods under `<Nullable>enable</Nullable>` (`METHOD TryLookup(k AS STRING, [NotNullWhen(TRUE)] v OUT STRING?) AS LOGIC`), and `[property: JsonPropertyName("item_id")]` directly on `RECORD` primary-constructor parameters (`PUBLIC RECORD Item([property: JsonPropertyName("item_id")] Id AS INT)`).
 
 ## Operators and conversions
 

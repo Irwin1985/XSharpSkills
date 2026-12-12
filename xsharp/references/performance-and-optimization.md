@@ -8,6 +8,7 @@ Always measure before optimizing. X# compiles to standard .NET IL, so every CLR/
 - **Startup speed**: For pure-Core console/service apps where cold start matters, `<PublishReadyToRun>true</PublishReadyToRun>` precompiles IL to native R2R images without the reflection/dynamic breakage of trimming or NativeAOT.
 - **Assembly-level hygiene**:
   - Enable `<NoInit>true</NoInit>` on pure libraries that contain no `INIT1`–`INIT3` or `EXIT` procedures to skip empty module init hooks.
+  - Keep `<VO2>false</VO2>` (`InitStrings` assigns `String.Empty` to every local string), `<InitLocals>false</InitLocals>`, and `<OVF>false</OVF>` on hot modern/Core assemblies where legacy implicit initialization or global overflow checking is unnecessary.
   - Mark non-inherited classes `SEALED CLASS` so the JIT can devirtualize and inline method calls (especially impactful in legacy projects with `/vo3+`, which marks all instance methods `VIRTUAL`).
   - Use `[MethodImpl(MethodImplOptions.AggressiveInlining)];` sparingly on tiny hot leaf helpers (remember the trailing `;`).
 
@@ -68,7 +69,8 @@ END CLASS
 ```
 
 - **Strings in loops**: Use `StringBuilder` (pre-sized when length is roughly known) instead of `s += part` in loops.
-- **Collections**: Replace untyped xBase `ARRAY` (`USUAL` slots + `AAdd`/`AScan` linear scans) with `T[]`, `List<T>`, `Dictionary<K, V>`, or `HashSet<T>` (`O(1)` lookup).
+- **Collections**: Replace untyped xBase `ARRAY` (`USUAL` slots + `AAdd`/`AScan` linear scans) with `T[]`, `List<T>`, `Dictionary<K, V>`, or `HashSet<T>` (`O(1)` lookup). Pass `StringComparer.Ordinal` or `StringComparer.OrdinalIgnoreCase` to string-keyed `Dictionary`/`HashSet` instances to avoid culture-sensitive hashing.
+- **Zero-allocation structured logging & cached async**: Use `LoggerMessage.Define<...>` stored in `PRIVATE STATIC INITONLY` fields (the pure-X# alternative to C#'s `[LoggerMessage]` source generator) to eliminate per-call boxing and format parsing, and return `ValueTask<T>` from hot async methods that frequently complete synchronously from an in-memory cache (`RETURN ValueTask<INT>{cached}`).
 - **Large value types**: Pass larger `STRUCTURE`s by readonly reference with `p IN MyStruct` (note: in X# syntax, write `IN` on the parameter declaration and pass `MyMethod(pt)` without `IN` at the call site).
 - **Shared expensive instances**: Store `JsonSerializerOptions`, `Regex{"...", RegexOptions.Compiled}`, and `HttpClient` (via `IHttpClientFactory`) in `STATIC INITONLY` fields or DI singletons—recreating `JsonSerializerOptions{}` per call rebuilds reflection metadata caches every time.
 - **Unmanaged memory (`MemCopy`/`MemSet`)**: X# 3.1 optimized `MemCopy()`/`MemSet()` for large unmanaged blocks; for managed byte arrays/buffers, prefer `Span<T>:CopyTo` / `Span<T>:Fill` / `Buffer.BlockCopy`.
@@ -76,7 +78,7 @@ END CLASS
 ## 4. DBF/RDD and SQL data-access optimizations
 
 - **No Rushmore optimization in X# RDD (yet)**: Unlike VFP9, Rushmore query optimization is **not yet implemented** in `XSharp.RDD`. Unindexed `SET FILTER TO ...` or `LOCATE` on large tables performs full linear scans—use active index tags (`DbSetOrder`, `DbSeek`, `DbSetScope`, `KEYMATCH()`) instead, or offload heavy analytical queries to SQL Server/SQLite/PostgreSQL.
-- **Cache field positions in tight loops**: Call `VAR namePos := FieldPos("NAME")` once before a `SCAN` / `DO WHILE !Eof()` loop and read via `FieldGet(namePos)` instead of repeating name resolution or `&cField` macro lookups on every record.
+- **Cache field positions & avoid redundant transcoding**: Call `VAR namePos := FieldPos("NAME")` once before a `SCAN` / `DO WHILE !Eof()` loop and read via `FieldGet(namePos)` instead of repeating name resolution or `&cField` macro lookups on every record. Keep `SetAnsi(TRUE)` when DBF tables already store ANSI text to avoid repeated per-field OEM↔ANSI codepage conversion.
 - **Batch I/O and detach observers**: Avoid `DbCommit()` inside row-by-row write loops, and unregister `CoreDb.Notify` / `IDbNotify` listeners during bulk imports.
 - **EF Core & `XSharp.SQLRdd`**: Push filtering, sorting, and projection to the database (`WHERE`, `Select`, `.AsNoTracking()` for read-only queries) instead of pulling full tables into memory before filtering in X#.
 

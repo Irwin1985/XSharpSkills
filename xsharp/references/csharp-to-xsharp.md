@@ -116,18 +116,18 @@ Verified empirically against X# 3.1 (`XSharp.g4`, `XSharpTreeTransformationCore.
 | Bare tuple literal `(1, "a")` in expressions | No under `ModernSyntax=true` (`XS9224`: parsed as legacy comma expression list) | Write `TUPLE{1, "a"}` or `TUPLE(1, "a")` (bare `(INT, STRING)` works in type positions) |
 | Open generic `typeof(List<>)` without space | No (`<>` lexes as `!=` → `XS9002`) | Insert a space: `TYPEOF(List< >)` (multi-arg `TYPEOF(Dictionary<,>)` needs no space) |
 | Record `with { Age = 30 }` clone expression | No (`WITH` is a member-shorthand statement block) | Construct a new record instance or provide a helper method |
-| Primary-constructor base arguments (`class Sub(int x) : Base(x)`) | No (`INHERIT Base(x)` fails with `XS9002`) | Declare an explicit `CONSTRUCTOR(x AS INT)` calling `SUPER(x)` |
+| Primary-constructor base arguments (`class Sub(int x) : Base(x)`) | No (`INHERIT Base(x)` fails with `XS9002`; note `RECORD Sub INHERIT Base` itself works) | Declare an explicit `CONSTRUCTOR(x AS INT)` calling `SUPER(x)` |
 | C# 12 collection expression (`[1, 2, 3]`) & dict index initializer (`{ ["k"] = "v" }`) | No (`[...]` fails with `XS9002`) | `<INT>{1, 2, 3}`, `List<INT>{}{1, 2, 3}`, `Dictionary<K,V>{}{{"k", "v"}}` or `:Add("k", "v")` |
 | Raw / multiline strings (`"""..."""` or multiline `@"..."`) | No (multiline `"..."` fails with `XS1039`) | Use `TEXT TO var ... ENDTEXT` (works in pure `Core` when standard headers are enabled), `e"a\nb"`, or concatenate across lines with `+ ;` |
 | Interpolated string alignment (`$"{n,5}"`) | Silently ignored in X# 3.1 (prints `n` unpadded) | Use `String.Format("{0,5}", n)` or `:PadLeft(5)` / `:PadRight(5)` |
 | `#elif` preprocessor directive | No (silently skipped in false `#if` branch; `XS9002` in true branch) | Nest `#if` inside `#else` |
-| C# 7.3+ / 8+ generic constraints (`notnull`, `unmanaged`, `class?`) | No (`XS0246` / `XS9002`) | Use `CLASS`, `STRUCTURE`, base/interface types, and `NEW()` |
+| C# 7.3+ / 8+ generic constraints (`notnull`, `unmanaged`, `class?`) | No (`XS0246` / `XS9002`) | Use `CLASS`, `STRUCTURE`, base/interface types, and `NEW()`. When implementing a BCL interface method with `where T : notnull` (e.g., `ILogger.BeginScope<TState>`), use an **explicit interface implementation** (`METHOD ILogger.BeginScope<TState>(...)`) to avoid `XS0425` |
 | C# 12 `using` tuple/pointer aliases (`using P = (int, string);`, `using unsafe ...`) | No (`XS9002`; generic type aliases `USING IntList := List<INT>` DO work) | Use a `RECORD`, `STRUCTURE`, or standard generic `USING Alias := Namespace.Type<T>` |
 | Named `OUT VAR` (`TryParse(result := OUT VAR n)`) | No (`XS9002` / `XS9065`) | Pass `OUT VAR n` positionally or declare `LOCAL n` first and pass `result := OUT n` |
 | Postfix null-forgiving operator (`expr!` / `null!`) | No (`!` is prefix logical NOT; fails with `XS9002`) | Null-check with `IF expr IS NOT NULL`, use nullable field `Type?`, or assign in `CONSTRUCTOR` |
 | `ref struct` / `readonly struct` / `ref return` declarations | No (fails with `XS9002`) | Consume BCL `Span<T>`/`ReadOnlySpan<T>` directly; use regular `STRUCTURE` with `INITONLY` fields |
 | `partial method` declarations | No (fails with `XS9002`) | Use `VIRTUAL` hook methods, events, or delegates |
-| C#-targeted Roslyn Source Generators (`[GeneratedRegex]`, `[JsonSerializable]`, WinForms `ApplicationConfiguration`) | C# generators do not emit into pure `.xsproj` builds | Use pure-X# runtime APIs: `Regex{"...", RegexOptions.Compiled}`, `JsonSerializer` with shared `JsonSerializerOptions`, explicit `Application.SetHighDpiMode(...)` |
+| C#-targeted Roslyn Source Generators (`[GeneratedRegex]`, `[JsonSerializable]`, `[LoggerMessage]`, WinForms `ApplicationConfiguration`) | C# generators do not emit into pure `.xsproj` builds | Use pure-X# runtime APIs: `Regex{"...", RegexOptions.Compiled}`, `JsonSerializer` with shared `JsonSerializerOptions`, `LoggerMessage.Define<...>`, explicit `Application.SetHighDpiMode(...)` |
 | `required` property modifier | No | Use primary constructor parameters or constructor + `AUTO GET INIT` |
 | `file`-scoped types (`file class Foo`) | No | Use `INTERNAL CLASS Foo` |
 | Top-level statements (outside FoxPro) | No in Core/VO/Vulcan/XPP/Harbour | Put startup code in `FUNCTION Start() AS VOID` (or `ASYNC FUNCTION Start() AS Task`) |

@@ -29,6 +29,7 @@ DBF support is provided by `XSharp.RDD` (bundled in the `XSharp.RT` NuGet packag
 
 - **Thread-local workareas & concurrency (`Workareas.MaxWorkareas = 4096`)**: Each OS thread owns its own `Workareas` table (up to 4,096 areas per thread via `ThreadLocal<RuntimeState>`; VFP `DataSession` further isolates areas per session). Functions like `Eof()`, `FieldGet()`, and `DbSkip()` operate on the thread's currently selected area unless qualified (`ALIAS->FIELD` or `(alias)->(Eof())`). Save `Select()` and restore `DbSelectArea(oldArea)` in `FINALLY`, always close opened areas, and **never hold open workareas across `AWAIT` boundaries** in ASP.NET Core or async code (continuations may resume on a different thread; see [deployment-and-debugging.md](deployment-and-debugging.md#net-runtime-behavior-for-x-applications-coreclr-vs-net-framework)).
 - **Orders, locking, deleted records, and Rushmore**: Set the intended index order before `DbSeek()` and match key expressions and collation (`SetCollation()`). Treat shared/exclusive open flags, record/file locking (`RLock()`/`FLock()`/`DbUnlock()`), deleted-record visibility (`SetDeleted()`), and memo/blob fields as explicit requirements. **Important performance note**: Rushmore query optimization is **not yet implemented** in `XSharp.RDD`—rely on index orders (`DbSetOrder`, `DbSeek`, `DbSetScope`, `KEYMATCH()`) rather than unindexed `SET FILTER` / `LOCATE` scans on large tables (see [performance-and-optimization.md](performance-and-optimization.md)).
+- **Default driver & OEM/ANSI conversion (`RddSetDefault()`, `SetAnsi()`)**: Use `RddSetDefault("DBFCDX")` (or `"DBFVFP"`, `"DBFNTX"`, `"SQLRDD"`) to configure the thread's default RDD when `DbUseArea()`/`USE` omits a driver name, and check `SetAnsi()` (`SET ANSI` / `Set.CharSet`) whenever DBF character fields undergo OEM↔ANSI transcoding.
 - **Do not copy library project flags**: The `XSharp.Rdd` library's own internal build options (`AZ`, `AllowDot`, `EnforceSelf`) are not application defaults. Follow the target application's `.xsproj` settings and NuGet references.
 - **Transactions**: Do not assume generic ACID transaction semantics across plain DBF drivers.
 
@@ -67,10 +68,15 @@ END TRY
 
 ## SQL RDD (`XSharp.SQLRdd`)
 
-`XSharp.SQLRdd` exposes SQL databases through xBase RDD/work-area abstractions.
+`XSharp.SQLRdd` exposes SQL databases through xBase RDD/workarea abstractions (`"SQLRDD"` driver, buffered locally in an ADO.NET `DataTable`):
 
-- Inspect provider registration, connection configuration (e.g., `SqlRdd.Ini` or code-based config), metadata tables, and custom SQL server classes in the target project.
-- Supported backends (SQL Server, ODBC, OLE DB, SQLite, etc.) have provider-specific packages, native drivers, SQL dialects, paging, NULL handling, key columns, updatable columns, and transaction behavior—do not assume behavior transfers unchanged across providers.
+- **Providers**: Select a built-in provider with `SqlDbSetProvider("SqlServer" | "ODBC" | "OleDb" | "MySql" | "Oracle" | "PostgresSql" | "Sqlite")` (default is `"ODBC"`), or register a custom provider via `SqlDbRegisterProvider(name, type)`. Ensure the matching ADO.NET provider assembly/driver is referenced and matches your target framework and bitness.
+- **Connections & ADO.NET pooling**: Open the default connection with `SqlDbOpenConnection(connStr [, callback])` or a named connection with `SqlDbOpenConnection("MyConn", connStr [, callback])`, and close with `SqlDbCloseConnection(nameOrHandle)`. **Web/multi-user apps**: By default `SqlDbCacheConnection(TRUE)` keeps connections open for the app lifetime (desktop pattern)—call **`SqlDbCacheConnection(FALSE)`** at startup in web/service apps so connections close and participate in ADO.NET connection pooling when tables close.
+- **Table mode vs Query mode**:
+  - **Table mode** (`USE MyConn::Customers VIA "SQLRDD"`): Read/write; emulates `RecNo()`/`Deleted()` via metadata-configured columns and translates `INDEX ON`/`SEEK` into SQL `CREATE INDEX`/`WHERE` clauses.
+  - **Query mode** (`MyConn::SELECT * FROM Customers WHERE ...`): Read-only local `DataTable` by default (updates require an application callback); sort with SQL `ORDER BY` rather than local CDX indexes.
+- **Metadata configuration**: Each `SqlDbConnection` resolves table/index/RecNo/Deleted metadata through its `MetadataProvider`—defaulting to `IniMetaDataProvider` (`SQLRDD.INI`), with built-in alternatives `DatabaseMetadataProvider` (`xs_tableinfo` and `xs_indexinfo` SQL tables), `CallBackDataProvider`, or a custom `IMetadataProvider`.
+- **Provider variance**: SQL dialects, paging (`TOP`/`LIMIT`), NULL handling, key columns, updatable columns, and transaction behavior vary across backends—verify target-database behavior explicitly rather than assuming portability across providers.
 
 ## VOSDK data servers (`DBServer`)
 
