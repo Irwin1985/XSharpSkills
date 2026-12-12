@@ -78,7 +78,9 @@ END CLASS
 - **Inheritance & interfaces**: Use `INHERIT BaseType` and `IMPLEMENTS I1, I2`. Interfaces also support .NET 7+ `STATIC ABSTRACT` and `STATIC VIRTUAL` members (for generic math such as `WHERE T IS INumber<T>` and custom factory contracts).
 - **Constructor chaining**: Call `SELF(args)` for another constructor on the same type or `SUPER(args)` for the base constructor. Unlike C#, `SUPER(...)` in X# does not strictly have to be the very first statement when not using chaining constraints, though keeping it first is cleanest.
 - **Static constructors & destructors**: Declare `STATIC CONSTRUCTOR()` (no access modifier) and `DESTRUCTOR()` (finalizer; prefer `IDisposable` over finalizers).
-- **Partial & static types**: Use `PARTIAL CLASS` to split definitions across files and `STATIC CLASS` for utility/extension-method containers. (Note: `PARTIAL METHOD`, `ref struct`, and `readonly struct` declarations are not in X# 3.1 syntax.)
+- **Partial, static, and nested types**: Use `PARTIAL CLASS` to split definitions across files, `STATIC CLASS` for utility/extension-method containers, and nested `CLASS`/`STRUCTURE`/`ENUM`/`INTERFACE`/`DELEGATE` declarations directly inside a class (accessed as `Outer.Inner`; use `NEW` if hiding an inherited nested type). (Note: `PARTIAL METHOD`, `ref struct`, and `readonly struct` declarations are not in X# 3.1 syntax.)
+- **Nested object & collection initializers**: Like C#, you can populate pre-initialized sub-object or collection properties directly inside `{...}` without repeating the inner type name: `OrderBox{}{Info := {Label := "urgent"}, Tags := {"vip", "new"}}`.
+- **Legacy out-of-class VO members (for reading existing code)**: Outside `XPP`, older VO/X# code can declare `DECLARE METHOD Ping() AS STRING` inside a class and implement it outside as `METHOD Ping() AS STRING CLASS LegacyHolder` (or `CONSTRUCTOR() CLASS ...` / `DESTRUCTOR() CLASS ...`). In `Core`, the declaring class must be marked `PARTIAL CLASS` (otherwise `error XS0260`). Prefer inline members inside `CLASS ... END CLASS` in new code.
 
 ## Visibility and hierarchy modifiers
 
@@ -115,7 +117,8 @@ PUBLIC CLASS Account
     // 2. Init-only auto-property
     PUBLIC PROPERTY Id AS STRING AUTO GET INIT := ""
 
-    // 3. Expression-bodied read-only property (also accepts: GET _balance > 0m)
+    // 3. Expression-bodied read-only property (also accepts single-line GET/SET:
+    //    PUBLIC PROPERTY Name AS STRING GET _name SET _name := VALUE)
     PUBLIC PROPERTY HasFunds AS LOGIC => _balance > 0m
 
     // 4. Multi-line property with custom validation (block or => accessors)
@@ -194,15 +197,14 @@ Attributes precede declarations in square brackets (`[AttributeName(posArg, Name
 ```xsharp
 [assembly: CLSCompliant(FALSE)]
 
-[Obsolete("Use NewService instead")];
-[Serializable];
+[Obsolete("Use NewService instead"), Serializable];
 PUBLIC CLASS LegacyService
     [JsonPropertyName("created_utc")];
     PUBLIC PROPERTY CreatedUtc AS DateTime AUTO GET SET
 END CLASS
 ```
 
-Supported targets include `assembly:`, `module:`, `class:`, `method:`, `property:`, `field:`, `return:`, `event:`, `enum:`, `interface:`, `structure:`, `constructor:`, and `delegate:`.
+Multiple attributes can be comma-separated inside one `[Attr1, Attr2];` block or stacked on separate `;`-terminated lines. Supported targets include `assembly:`, `module:`, `class:`, `method:`, `property:`, `field:`, `return:`, `event:`, `enum:`, `interface:`, `structure:`, `constructor:`, and `delegate:`.
 
 ## Operators and conversions
 
@@ -223,7 +225,7 @@ PUBLIC STRUCTURE Amount
 END STRUCTURE
 ```
 
-- Overloadable symbols: `+`, `-`, `!`, `~` (unary NOT and binary XOR), `++`, `--`, `TRUE`, `FALSE`, `*`, `/`, `%`, `&`, `|`, `<<`, `>>`, `==`, `!=` (`<>`/`#`), `>`, `<`, `>=`, `<=`.
+- Overloadable symbols: `+`, `-`, `!`, `~` (unary NOT and binary XOR), `++`, `--`, `TRUE`, `FALSE` (e.g., `PUBLIC STATIC OPERATOR TRUE(v AS FlagVal) AS LOGIC => v:Active`), `*`, `/`, `%`, `&`, `|`, `<<`, `>>`, `==`, `!=` (`<>`/`#`), `>`, `<`, `>=`, `<=` (plus `OPERATOR AND` / `OR`, which map to bitwise `&` / `|`).
 - Do **not** overload `^` for XOR (in X#, `^` is exponentiation and `~` is bitwise XOR).
 
 ## XML documentation comments

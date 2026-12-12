@@ -21,6 +21,13 @@ Listed from highest to lowest precedence (parenthesize whenever mixing operators
 | Range | `a .. b`, `.. b`, `a ..` | **Include spaces around `..` after integer literals** (`1 .. 4`), or `1.` lexes as a float (`XS9002`). |
 | Assignment (right-assoc) | `:=`, `+=`, `-=`, `*=`, `/=`, `%=`, `^=`, `&=`, `\|=`, `~=`, `<<=`, `>>=`, `??=` | Use `:=` for assignment (avoid single `=`). `??=` assigns only if the left side is `NULL`. |
 
+### Three distinct meanings of `::` in X#
+
+Because `::` appears in three unrelated contexts, interpret it by position:
+1. **Root/extern namespace alias**: `GLOBAL::System.Console` or `MyAlias::Namespace.Type`.
+2. **Interpolated string format specifier**: `i"{value::F2}"` (avoids single-`:` collision with member access).
+3. **`SELF:` shorthand in `XPP` / `Harbour`**: `::FirstName` inside Xbase++/Harbour class methods.
+
 ### Inline conditional (`IIF`)
 
 X# uses `IIF(condition, trueExpr, falseExpr)` (or `IF(condition, trueExpr, falseExpr)`) instead of C#'s ternary `?:` (because `?:` in X# is conditional member access!):
@@ -50,17 +57,25 @@ VAR checkedNum := CHECKED((INT) count)  // throws OverflowException on overflow
 VAR uncheckedNum := UNCHECKED(max + 1)
 
 VAR t := TYPEOF(List<STRING>)
+VAR open1 := TYPEOF(List< >)            // space required so <> is not lexed as != (XS9002)
+VAR open2 := TYPEOF(Dictionary<,>)      // comma separates < and >
 VAR sz := SIZEOF(INT)
 VAR memberName := NAMEOF(String.IsNullOrWhiteSpace)
 LOCAL zero := DEFAULT(INT) AS INT
 LOCAL inferredDefault := DEFAULT() AS DateTime
+LOCAL nullDefault := NULL(INT) AS INT   // synonym for DEFAULT(INT)
 ```
+
+- **Pattern-matching scope**: `IS` supports `IS [NOT] NULL` and `IS [NOT] Type [VAR id]`, and `SWITCH` supports `CASE const [WHEN cond]` and `CASE id AS Type [WHEN cond]`. C# 9+ relational (`CASE > 10`), logical (`CASE 1 OR 2`), property (`o IS Box{Label := "a"}`), and list (`[1, 2]`) patterns are **not** supported in X# 3.1 (`XS9002`).
+- **Casting unary-prefixed operands to user-defined types**: Built-in type casts like `(INT) -1` work directly; when casting a negated/prefixed expression to a **non-keyword type** (such as `Int32` or a custom struct), parenthesize the operand—`(Int32)(-x)`—because the parser's `CanFollowCast` disambiguation treats bare `(MyType) - x` as subtraction (which also ensures `(a) + 1` parses as addition, not a cast).
+- **Legacy VO cast syntax (for reading older code)**: You may encounter `INT(x)`, `STRING(x)`, `INT(_CAST, x)`, `PTR(MyStruct, p)`, and `__CastClass(Type, expr)` in legacy VO/Vulcan code; prefer `(Type) x` and `x ASTYPE Type` in modern code.
 
 ## Nullable types and null-safe navigation
 
 - **Nullable value types**: `LOCAL age := NULL AS INT?`. Use `age:HasValue`, `age:Value`, or `age ?? 0`.
 - **Nullable reference types**: Enable `<Nullable>enable</Nullable>` in `.xsproj` (or `#nullable enable` / `#nullable disable` / `#nullable restore` in a file) and annotate nullable references with `?` (`STRING?`, `Person?`).
-- **Conditional access & coalescing**:
+- **Nullable array & tuple syntax limit**: In X# 3.1 (`XSharp.g4`), `?` attaches only to a base `typeName`—writing `STRING[]?`, `STRING?[]`, or `(INT, STRING)?` fails with `error XS9002`. Use `List<STRING?>` / `IReadOnlyList<STRING?>` for collections of nullable elements and `Nullable<ValueTuple<INT, STRING>>` for nullable tuples.
+- **Conditional access, delegate invoke & coalescing**:
 
 ```xsharp
 LOCAL name := NULL AS STRING?
@@ -68,6 +83,8 @@ VAR len := name?:Length ?? 0        // ?: works in all modes; ?. also works
 name ??= "anonymous"                // assigns because name is NULL
 VAR fallback := name DEFAULT "none" // synonym for ??
 VAR firstChar := name?[0]           // conditional indexing (AZ=true)
+LOCAL cb := { x AS INT => x + 1 } AS Func<INT, INT>?
+VAR invoked := cb?:Invoke(41) ?? 0  // null-conditional delegate call (no ?.(...) syntax)
 ```
 
 X# has no postfix `!` null-forgiving operator; narrow nullable variables with `IF x IS NOT NULL` (or `IF x IS Type VAR nonNull`).
@@ -124,7 +141,7 @@ END FUNCTION
 
 ## Tuples, deconstruction, and anonymous types
 
-X# value tuples compile to `System.ValueTuple<...>`. Both `TUPLE(T1, T2)` and `(T1, T2)` work in type positions (parenthesized shorthand requires at least 2 elements).
+X# value tuples compile to `System.ValueTuple<...>`. In type positions, `TUPLE(T1, T2)`, `TUPLE{T1, T2}`, and `(T1, T2)` (minimum 2 elements) are all accepted. In value expressions, always write **`TUPLE{...}`** or **`TUPLE(...)`**—bare `(1, "a")` is parsed as a legacy parenthesized comma expression list (rejected under `ModernSyntax=true` with `error XS9224`).
 
 ```xsharp
 FUNCTION SplitName(full AS STRING) AS (First AS STRING, Last AS STRING)

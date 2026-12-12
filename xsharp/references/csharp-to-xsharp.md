@@ -85,8 +85,8 @@ Instance member access in examples uses `:` because `:` works in every dialect a
     In Core, Vulcan, and XBaseNet, `'a'` is a `CHAR` literal and `'abc'` is invalid. In VO, FoxPro, XPP, and Harbour, `'abc'` is a `STRING` literal. Use `c'a'` or `c"a"` for a `CHAR` literal across all dialects.
 12. **Array indexing depends on `AZ` (`/az`)**:
     With `AZ=false` (default in many legacy dialects), CLR arrays are 1-based (`arr[1]` is the first element). With `AZ=true` (recommended for modern Core), arrays are 0-based (`arr[0]`), matching `.NET` APIs, `Index` (`^1`), and `Range` (`1 .. 4`).
-13. **`FOR` upper bounds are inclusive**:
-    `FOR LOCAL i := 0 AS INT TO n - 1` iterates `0, 1, ..., n - 1` (like `i <= n - 1`). Also `UPTO` steps upward and `DOWNTO` steps downward.
+13. **`FOR` upper bounds are inclusive, and `DOWNTO` subtracts `STEP`**:
+    `FOR VAR i := 0 TO n - 1` iterates `0, 1, ..., n - 1` (like `i <= n - 1`). With `DOWNTO`, always use a **positive** `STEP` (`FOR VAR i := 6 DOWNTO 0 STEP 2` → `6, 4, 2, 0`); writing `DOWNTO ... STEP -2` lowers to `i -= (-2)` (`i += 2`) and creates an **infinite loop**! (With `TO`, use `STEP -2` to step downward.)
 14. **Methods are non-`VIRTUAL` by default (unless `/vo3+`)**:
     Mark overridable base methods `VIRTUAL` and derived overrides `OVERRIDE` (enable `EnforceOverride=true` in modern projects so mistakes fail at compile time).
 15. **`LOCAL FUNCTION` requires a block body**:
@@ -106,10 +106,15 @@ Verified empirically against X# 3.1 (`XSharp.g4`, `XSharpTreeTransformationCore.
 | C# feature | Not supported in X# | Idiomatic pure-X# equivalent |
 |---|---|---|
 | `switch` expression (`x switch { 1 => "a", _ => "b" }`) | No | `SWITCH x ... CASE 1 ... OTHERWISE ... END SWITCH` (or helper method/function) |
+| C# 9+ pattern matching (`CASE > 10`, `CASE 1 OR 2`, `x IS Person{Age := 18}`, `x IS [1, 2]`) | No (fails with `XS9002`) | Use `CASE n AS INT WHEN n > 10`, stacked empty `CASE` labels, `DO CASE`, or `IF x IS Person VAR p .AND. p:Age == 18` |
+| Nullable array & tuple shorthand (`string[]?`, `string?[]`, `(int, string)?`) | No (fails with `XS9002`: `?` attaches only to `typeName`) | Use `List<STRING?>` / `IReadOnlyList<STRING?>` and `Nullable<ValueTuple<INT, STRING>>` |
+| Target-typed `new()` (`List<int> xs = new();`) | No (`{}` is a literal array) | Always specify the type name: `VAR xs := List<INT>{}` |
+| Bare tuple literal `(1, "a")` in expressions | No under `ModernSyntax=true` (`XS9224`: parsed as legacy comma expression list) | Write `TUPLE{1, "a"}` or `TUPLE(1, "a")` (bare `(INT, STRING)` works in type positions) |
+| Open generic `typeof(List<>)` without space | No (`<>` lexes as `!=` → `XS9002`) | Insert a space: `TYPEOF(List< >)` (multi-arg `TYPEOF(Dictionary<,>)` needs no space) |
 | Record `with { Age = 30 }` clone expression | No (`WITH` is a member-shorthand statement block) | Construct a new record instance or provide a helper method |
 | Primary-constructor base arguments (`class Sub(int x) : Base(x)`) | No (`INHERIT Base(x)` fails with `XS9002`) | Declare an explicit `CONSTRUCTOR(x AS INT)` calling `SUPER(x)` |
 | C# 12 collection expression (`[1, 2, 3]`) & dict index initializer (`{ ["k"] = "v" }`) | No (`[...]` fails with `XS9002`) | `<INT>{1, 2, 3}`, `List<INT>{}{1, 2, 3}`, `Dictionary<K,V>{}{{"k", "v"}}` or `:Add("k", "v")` |
-| Raw triple-quoted string (`"""..."""`) | No | `e"..."` / concatenated strings (or `TEXT TO var ... ENDTEXT` in dialects that support it) |
+| Raw / multiline strings (`"""..."""` or multiline `@"..."`) | No (multiline `"..."` fails with `XS1039`) | Use `e"a\nb"` or concatenate across lines with `+ ;` (or `TEXT TO var ... ENDTEXT` in dialects that support it) |
 | Postfix null-forgiving operator (`expr!` / `null!`) | No (`!` is prefix logical NOT; fails with `XS9002`) | Null-check with `IF expr IS NOT NULL`, use nullable field `Type?`, or assign in `CONSTRUCTOR` |
 | `ref struct` / `readonly struct` / `ref return` declarations | No (fails with `XS9002`) | Consume BCL `Span<T>`/`ReadOnlySpan<T>` directly; use regular `STRUCTURE` with `INITONLY` fields |
 | `partial method` declarations | No (fails with `XS9002`) | Use `VIRTUAL` hook methods, events, or delegates |

@@ -58,7 +58,7 @@ xBase-specific types (`USUAL`, `ARRAY`, `DATE`, `FLOAT`, `CURRENCY`, `SYMBOL`, `
 ## Literals
 
 - **Strings**:
-  - `"text"`: plain string. **Backslashes are literal** (`"C:\temp\new"` does not escape `\t` or `\n`).
+  - `"text"`: plain string. **Backslashes are literal** (`"C:\temp\new"` does not escape `\t` or `\n`). Plain and `e"..."` strings are **single-line** (a raw newline fails with `XS1039`); concatenate across lines with `+ ;` or use `e"line1\nline2"`.
   - `e"a\nb\t\\\""`: extended string supporting C-style escapes (`\\`, `\"`, `\'`, `\0`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v`, `\xHHHH`, `\uHHHH`).
   - `i"Total: {amount::F2}"`: interpolated string. Use **`::`** before format specifiers so formatting works regardless of `AllowDot`. Escape literal braces with `{{` and `}}`. **Caution**: when `AllowDot=true` (Core default), a single `:` inside `{...}` is parsed as a format separator—writing `{obj:Prop}` silently formats `obj` with format `"Prop"` instead of reading `Prop`! Use `{obj.Prop}` (under `AllowDot=true`) or extract into a local variable (`VAR p := obj:Prop`) before interpolating.
   - `ie"Row\t{id}"` or `ei"Row\t{id}"`: interpolated + escaped string.
@@ -84,7 +84,8 @@ count += b
 ```
 
 - When declaring multiple variables in one `LOCAL` statement (`LOCAL a, b AS INT`), a trailing `AS Type` propagates backward to preceding untyped names in that list.
-- Nullable types append `?`: `LOCAL age := NULL AS INT?` and `LOCAL note := NULL AS STRING?` (with `<Nullable>enable</Nullable>`).
+- **Persistent routine-scoped static locals**: `LOCAL STATIC counter := 0 AS INT` (or `STATIC LOCAL`) retains its value across calls (unlike C#, which has no `static` locals; `STATIC VAR` is rejected with `XS9044`—use an explicit type, and avoid in multi-threaded/async code without synchronization).
+- Nullable types append `?`: `LOCAL age := NULL AS INT?` and `LOCAL note := NULL AS STRING?` (with `<Nullable>enable</Nullable>`). Note `?` attaches only to base type names—not array or tuple shorthand (see [expressions-and-calls.md](expressions-and-calls.md#nullable-types-and-null-safe-navigation)).
 
 ## Typed arrays and collections
 
@@ -111,7 +112,7 @@ list:Add("three")
 - Bracket indexing obeys `AZ` (`/az`). With `AZ=false`, the first element is `scores[1]`. `FOREACH` is independent of index base.
 - When slicing with integer literals, include spaces around `..` (`arr[1 .. 3]`, `arr[.. 2]`, `arr[2 ..]`) so `1.` is not lexed as a real literal.
 - BCL `Span<T>`, `ReadOnlySpan<T>`, and `Memory<T>` can be consumed, sliced (`text:AsSpan()[1 .. 4]`), and iterated with `FOREACH` in pure X# (though declaring custom `ref struct` types is not supported in X# syntax).
-- Do not confuse typed CLR arrays (`<STRING>{...}`) with legacy untyped xBase `ARRAY` literals (`{"Ada", 42}`, non-Core only).
+- Do not confuse typed CLR arrays (`<STRING>{...}`) with legacy untyped xBase `ARRAY` literals (`{"Ada", 42}`, non-Core only) or `ARRAY OF <type>` declarations (`ARRAY OF` is a non-Core xBase typed-array feature and fails with `XS9007` in `Core`—use `STRING[]` in `Core`).
 
 ## Routines and structured control flow
 
@@ -150,7 +151,7 @@ All structured control-flow statements:
   - Supports constant cases, type patterns (`CASE s AS STRING`), and `WHEN` guards.
   - **Auto-breaks** after every non-empty `CASE`; do **not** put `EXIT` inside `SWITCH` (compile error). Stacked empty `CASE` labels fall through to the next body.
 - **`DO CASE` / `CASE condition` / `OTHERWISE` / `ENDCASE`**: Evaluates arbitrary boolean conditions top-to-bottom (like chained `IF`/`ELSEIF`).
-- **`FOR` / `NEXT`**: `FOR LOCAL i := 0 AS INT TO limit - 1 STEP 2 ... NEXT` (or `UPTO` / `DOWNTO`; bounds are **inclusive**).
+- **`FOR` / `NEXT`**: Supports `FOR VAR i := 0 TO limit - 1` and `FOR LOCAL i := 0 AS INT TO limit - 1 STEP 2 ... NEXT` (bounds are **inclusive**). With `DOWNTO`, `STEP` is **subtracted** (`i -= step`), so always pass a **positive** step (`FOR VAR i := 6 DOWNTO 0 STEP 2` → `6, 4, 2, 0`; passing `DOWNTO ... STEP -2` increments `i` and loops infinitely!). With `TO`, use a negative `STEP` (`FOR VAR i := 6 TO 0 STEP -2`) to count down.
 - **`FOREACH` / `NEXT`**: `FOREACH VAR item IN items ... NEXT` (and `FOREACH AWAIT VAR item IN asyncItems ... NEXT`).
 - **`WHILE` / `END WHILE`** (or `DO WHILE ... ENDDO`) and **`REPEAT ... UNTIL condition`**.
 - **Loop jumps**: `EXIT` exits the enclosing loop (C# `break`); `LOOP` jumps to the next iteration (C# `continue`).
@@ -177,7 +178,7 @@ FUNCTION ReadFirstLine(path AS STRING) AS STRING?
 END FUNCTION
 ```
 
-- `USING VAR x := ...` disposes `x` at the end of the enclosing scope (equivalent to C# 8 `using var`). For explicit block scope, use `BEGIN USING VAR x := ... END USING` (or `BEGIN USING AWAIT` for `IAsyncDisposable`).
+- `USING VAR x := ...` (and multi-declarator `USING VAR a := Open1(), b := Open2()`, disposed in reverse LIFO order `b` then `a`) disposes resources at the end of the enclosing scope (equivalent to C# 8 `using var`). For explicit block scope, use `BEGIN USING VAR x := ... END USING` (or `BEGIN USING AWAIT` for `IAsyncDisposable`).
 - Use `THROW` (rethrow) or `THROW InvalidOperationException{"message"}`. `CATCH` supports optional variable/type (`CATCH ex AS Exception`) and `WHEN` filters.
 
 Verified on X# 3.1 (.NET 8, Core dialect, `AZ=true`, `AllowDot=true`, `ModernSyntax=true`, `Nullable=enable`).
