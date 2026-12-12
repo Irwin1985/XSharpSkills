@@ -75,7 +75,8 @@ PUBLIC SEALED CLASS UrgentJob INHERIT Job
 END CLASS
 ```
 
-- **Inheritance & interfaces**: Use `INHERIT BaseType` and `IMPLEMENTS I1, I2`. Interfaces also support .NET 7+ `STATIC ABSTRACT` and `STATIC VIRTUAL` members (for generic math such as `WHERE T IS INumber<T>` and custom factory contracts).
+- **Inheritance & interfaces**: Classes use `INHERIT BaseType` and `IMPLEMENTS I1, I2`; interfaces inherit one or more base interfaces with **`INHERIT I1, I2`** (or `: I1, I2`, NOT `IMPLEMENTS`). X# 3.1 interfaces also support .NET 7+ `STATIC ABSTRACT` / `STATIC VIRTUAL` members (for generic math such as `WHERE T IS INumber<T>` and factory contracts) as well as **`STATIC CONSTRUCTOR()`** for static interface initialization.
+- **Enums**: The `MEMBER` keyword before enum values is optional (`Low := 1` or `MEMBER Low := 1`), and underlying integral types use `AS` (or `INHERIT`), e.g., `ENUM Level AS BYTE`. Unlike C#, X# allows **implicit conversion from an enum to its underlying integer** (`LOCAL n := Color.Blue AS INT`) and direct enum–integer arithmetic/comparison (`Color.Red + 1`, `Color.Red == 1`); converting an integer back to an enum still requires an explicit cast (`(Color) 2`, else `error XS0266`).
 - **Constructor chaining**: Call `SELF(args)` for another constructor on the same type or `SUPER(args)` for the base constructor. Unlike C#, `SUPER(...)` in X# does not strictly have to be the very first statement when not using chaining constraints, though keeping it first is cleanest.
 - **Static constructors & destructors**: Declare `STATIC CONSTRUCTOR()` (no access modifier) and `DESTRUCTOR()` (finalizer; prefer `IDisposable` over finalizers).
 - **Partial, static, and nested types**: Use `PARTIAL CLASS` to split definitions across files, `STATIC CLASS` for utility/extension-method containers, and nested `CLASS`/`STRUCTURE`/`ENUM`/`INTERFACE`/`DELEGATE` declarations directly inside a class (accessed as `Outer.Inner`; use `NEW` if hiding an inherited nested type). (Note: `PARTIAL METHOD`, `ref struct`, and `readonly struct` declarations are not in X# 3.1 syntax.)
@@ -93,13 +94,21 @@ END CLASS
 | `PROTECT` | `PROTECTED` | Visible in declaring type and derived types. |
 | `INTERNAL PROTECT` | `INTERNAL PROTECTED` | Visible in same assembly or derived types. |
 | `PRIVATE` | `HIDDEN` | Visible only inside the declaring type. |
-| `STATIC` | — | Belongs to the type rather than an instance. |
+| `STATIC` | — | Context-dependent (4 meanings—see below). |
 | `CONST` / `INITONLY` | — | Compile-time constant / runtime `readonly` field initialized inline or in constructor. |
 | `VIRTUAL` / `OVERRIDE` / `NEW` | — | Polymorphic override / explicit hiding. Methods are **non-virtual** by default unless `/vo3+`. Enable `EnforceOverride=true` in modern projects. |
 | `ABSTRACT` / `SEALED` | — | Must be overridden / cannot be inherited or further overridden. |
 | `PARTIAL` / `EXTERN` / `VOLATILE` | — | Split type / external method (e.g., `[DllImport]`) / volatile field. |
 
 Legacy VO `INSTANCE` fields bind inside the class through matching `ACCESS`/`ASSIGN` members rather than directly to the backing field; avoid in new modern code.
+
+### Four meanings of `STATIC` & function-vs-method precedence
+
+- **`STATIC CLASS` / member**: Type-level class, field, property, or method (same as C#).
+- **`STATIC CONSTRUCTOR()`**: Type initializer on a `CLASS`, `STRUCTURE`, or (in X# 3.1) `INTERFACE`.
+- **`STATIC FUNCTION` / `STATIC GLOBAL` / `STATIC DEFINE`**: **File-private** visibility (visible only within the declaring `.prg` file—multiple files in the same namespace may declare identical `STATIC FUNCTION`/`STATIC GLOBAL` names).
+- **`STATIC LOCAL` / `LOCAL STATIC`**: Persistent routine-scoped variable initialized once per application run (requires an explicit `AS Type`; `STATIC VAR` fails with `XS9044`).
+- **Name-resolution trap**: Inside a class, if an unqualified call matches both a class `METHOD` (static or instance) and a top-level `FUNCTION` in scope, **X# resolves to the top-level `FUNCTION`** (`warning XS9066`). Always qualify static methods with `ClassName.Method()` and instance methods with `SELF:Method()` when a top-level function shares the name.
 
 ## Properties and indexers
 
@@ -147,6 +156,7 @@ END CLASS
 ```
 
 - Inside `SET` and `INIT` accessors, the implicit incoming argument is `VALUE`.
+- **Auto-property shorthand rules**: `PROPERTY Foo AS STRING AUTO` (no `GET`/`SET`) generates a **read-write** (`GET` + `SET`) auto-property; `AUTO GET` generates a **get-only** auto-property; writing `PROPERTY Foo AS STRING GET SET` without `AUTO` emits `warning XS9047` (still generates an auto-property).
 - Default indexers use `SELF[...]` (invoked as `account[0]`). Unlike C#, X# also allows **named indexed properties** (`account:Meta["tier"]`).
 
 ## Methods, expression bodies, and extension methods
@@ -204,7 +214,7 @@ PUBLIC CLASS LegacyService
 END CLASS
 ```
 
-Multiple attributes can be comma-separated inside one `[Attr1, Attr2];` block or stacked on separate `;`-terminated lines. Supported targets include `assembly:`, `module:`, `class:`, `method:`, `property:`, `field:`, `return:`, `event:`, `enum:`, `interface:`, `structure:`, `constructor:`, and `delegate:`.
+Multiple attributes can be comma-separated inside one `[Attr1, Attr2];` block or stacked on separate `;`-terminated lines. Supported targets include `assembly:`, `module:`, `class:`, `method:`, `property:`, `field:`, `return:`, `param:`, `event:`, `enum:`, `interface:`, `structure:`, `constructor:`, and `delegate:`—including `[field: NonSerialized];` on auto-properties, `[return: MaybeNull];` on methods, and `[property: JsonPropertyName("item_id")]` directly on `RECORD` primary-constructor parameters (`PUBLIC RECORD Item([property: JsonPropertyName("item_id")] Id AS INT)`).
 
 ## Operators and conversions
 

@@ -10,7 +10,7 @@ The rule names below correspond to `XSharp.g4` in the X# compiler source (when a
 
 | Rule family / syntax feature | Where to look |
 |---|---|
-| C# ↔ X# Rosetta, top 15 pitfalls, `@@` keyword escaping, pure-X# Roslyn capability matrix | [X# for C# developers](csharp-to-xsharp.md) |
+| C# ↔ X# Rosetta, top 16 pitfalls, `@@` keyword escaping, pure-X# Roslyn capability matrix | [X# for C# developers](csharp-to-xsharp.md) |
 | `source`, `entity`, `using_` (incl. `GLOBAL USING`, `STATIC`, aliases, `GLOBAL::`), `namespace_` (file-scoped & `BEGIN NAMESPACE`), `funcproc`, native types, literals (`e""`, `i""`, `ie""`, `::`, numbers, dates), `localdecl`, arrays/`Span<T>`, control flow (`IF`, `SWITCH`, `DO CASE`, `FOR`, `FOREACH`, `WHILE`, `REPEAT`, `TRY`) | [Basics](basics.md) |
 | `class_`, `RECORD` / `RECORD CLASS` / `RECORD STRUCTURE`, primary constructors, `structure_`, `interface_` (`STATIC ABSTRACT`/`VIRTUAL`), `enum_`, modifiers, `property` (`AUTO`, `INIT`, indexers, `=>`), methods, extension methods (`SELF`), `event_`, `operator_`, `attributes` (incl. `;` rule), XML doc comments | [Types and members](types-and-members.md) |
 | `expression`, operator precedence (`~` XOR vs `^` exp, `$`, `??`/`DEFAULT`, `??=`), `IS [NOT]`, `ASTYPE`, `IIF`, `NAMEOF`/`TYPEOF`/`SIZEOF`, ranges (`..`) & indices (`^`), nullable types, `parameter` (`REF`/`OUT`/`IN`/`PARAMS`, `OUT VAR`/`OUT NULL`), `localfuncproc`, tuples & deconstruction, `anonType` | [Expressions and calls](expressions-and-calls.md) |

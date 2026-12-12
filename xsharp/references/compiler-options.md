@@ -78,9 +78,10 @@ Individual source files can override options or warnings with `#pragma`:
 #pragma options("az", on)            // also accepts enable/disable, true/false, on/off
 #pragma options("allowdot", off)
 #pragma options("enforceself", on)
+#pragma options(pop)                 // restore options
 
-#pragma warnings(165, disable)       // suppress XS0165
-#pragma warnings(165, default)       // restore default severity
+#pragma warnings(165, disable)       // suppress XS0165 (also: #pragma warning disable 165, 168)
+#pragma warnings(165, default)       // restore default severity (or #pragma warnings(pop))
 ```
 
 ## Investigation procedure

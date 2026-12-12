@@ -6,28 +6,43 @@ X# includes a compile-time preprocessor supporting C-style directives, `#nullabl
 
 | Directive | Purpose |
 |---|---|
-| `#define NAME [value]` / `#undef NAME` | Defines or removes a preprocessor macro or conditional symbol. |
-| `#ifdef SYM` / `#ifndef SYM` / `#if expr` / `#else` / `#endif` | Conditional compilation blocks. |
+| `#define NAME [value]` / `#define F(x) expr` / `#undef NAME` | Defines or removes a preprocessor constant or function-like macro. |
+| `#ifdef SYM` / `#ifndef SYM` / `#if expr` / `#else` / `#endif` | Conditional compilation blocks (**no `#elif` / `#elseif`**). |
 | `#include "file.xh"` | Inserts header file contents (searches project dir, `IncludePaths` / `/i`, and `INCLUDE` env var). |
-| `#pragma options(...)` / `#pragma warnings(...)` | File-scoped compiler option and warning controls (see [compiler-options.md](compiler-options.md)). |
+| `#pragma options(...)` / `#pragma warnings(...)` / `#pragma warning ...` | File-scoped compiler option and warning controls (see [compiler-options.md](compiler-options.md)). |
 | `#nullable enable` / `disable` / `restore` | Controls nullable reference type annotations and warnings per file/region. |
 | `#region label` / `#endregion` | Collapsible editor code regions. |
 | `#warning msg` / `#error msg` / `#stdout msg` | Emits a compile-time warning, error, or stdout diagnostic message. |
 | `#line ...` | Adjusts reported source line/file mapping (used by code generators). |
-| `#command ... => ...` / `#translate ... => ...` | Defines xBase user-defined commands (UDCs) and expression translations. |
-| `TEXT [TO var] ... ENDTEXT` | Multiline text/template block (dialect-dependent, common in FoxPro/xBase). |
+| `#command` / `#xcommand` / `#ycommand` / `#translate` / `#xtranslate` / `#ytranslate` | Defines xBase user-defined commands (UDCs) and expression translations. |
+| `TEXT TO var ... ENDTEXT` | Multiline text block (works even in pure `Core` via `XSharpDefs.xh`, expanding to `System.Text.StringBuilder`; do not call raw `#text := ...` directly—it fails with `XS9002`). |
 
 ```xsharp
+#define DOUBLE_IT(x) ((x) * 2)   // NO space between name and '('!
+#define MODE 2
+
 #ifdef __XSHARP3__
     // X# 3.x specific code
 #endif
 
-#ifdef DEBUG
-    #warning Debug build active
+#if MODE == 2 .AND. !RELEASE
+    #pragma warning disable 168  // C#-style list or #pragma warnings(168, disable)
+    LOCAL unused AS INT
+    #pragma warnings(pop)        // also #pragma options(pop)
+#else
+    #if MODE == 1                // nest #if inside #else (no #elif!)
+        // ...
+    #endif
 #endif
 ```
 
-> **Do not confuse `#define` with `DEFINE`**: `#define` is a textual preprocessor substitution; `DEFINE Name := expr [AS Type]` is a language-level compile-time constant on the `Globals` (`Functions`) class that avoids macro collision bugs. In modern Core code, prefer `PUBLIC CONST` inside a class or `LOCAL CONST` inside a routine.
+### Critical preprocessor syntax traps
+
+- **No `#elif` / `#elseif` (silent skip trap!)**: X# does not recognize `#elif`. Inside a **false** `#if` branch, `#elif cond` is **silently skipped as dead code** (zero errors/warnings, branch never compiles!); inside a **true** `#if` branch, it fails with `XS9002`. Always nest `#if` inside `#else`.
+- **`#if` expressions vs built-in macros**: `#if` evaluates X# comparison/logical expressions over `#define` symbols (undefined identifiers evaluate to `FALSE`). However, built-in macros like `__ARRAYBASE__` fail inside `#if` in X# 3.1 (`XS9002`)—use `#ifdef` / `#ifndef` for built-in flag macros (such as `__XSHARP3__`, `__DIALECT_CORE__`) or a normal runtime `IF __ARRAYBASE__ == 0`.
+- **Function-like `#define` spacing**: `#define DOUBLE_IT(x) ((x) * 2)` requires **no whitespace** before `(`. Adding a space (`#define DOUBLE_IT (x) ...`) defines a plain object-like macro whose expansion literally starts with `(x)` (`XS0103` / `XS0246`).
+- **`#define` dot protection**: `#define` tokens are **not** expanded immediately before or after a `.` (`System.Console.WriteLine(...)` is unaffected by `#define Console ...`), whereas `:` does not block expansion.
+- **Do not confuse `#define` with `DEFINE`**: `#define` is textual preprocessor substitution; `DEFINE Name := expr [AS Type]` is a language-level compile-time constant on the `Functions` class. In modern Core code, prefer `PUBLIC CONST` inside a class or `LOCAL CONST` inside a routine.
 
 ## Built-in predefined macros
 
@@ -46,7 +61,24 @@ Standard .NET TFM defines (such as `NET8_0_OR_GREATER`, `NET10_0_OR_GREATER`, `N
 
 - **Statements** (`IF`, `SWITCH`, `FOR`, `FOREACH`, `TRY`, `CLASS`, `RECORD`, `LOCAL`, `RETURN`, etc.) are built into the X# parser and work across dialects (including Core).
 - **Commands** (`USE`, `REPLACE`, `APPEND BLANK`, `SET ORDER`, `WAIT`, `ACCEPT`, etc.) are **not** parser keywords—they are `#command` / `#translate` UDCs loaded from a standard header file (default `XSharpDefs.xh` or dialect headers) and expanded into runtime function calls.
-- **Core dialect does not use xBase commands**: commands generally depend on `XSharp.RT` and xBase types (`USUAL`).
+- **Core dialect rarely defines UDCs** (except standard `TEXT TO ... ENDTEXT`), though understanding UDC syntax is essential when reading or debugging `.xh`/`.ch` headers in existing codebases.
+
+### Reading `#command` and `#translate` UDC rules
+
+- **Scope & matching**: `#command` matches a **complete statement** from start-of-line; `#translate` matches **any sub-expression or clause**. Plain `#command`/`#translate` allow 4-letter keyword abbreviations (case-insensitive); `#xcommand`/`#xtranslate` require full keywords (case-insensitive); `#ycommand`/`#ytranslate` require full keywords **and exact case**.
+- **Precedence**: Preprocessing expands in order `#define` → `#translate` → `#command` (reprocessing until stable). Multiple UDC rules match **LIFO (last-defined wins)**—define general rules before specific ones. `#undef` does **not** remove `#command` or `#translate` rules.
+
+| Marker syntax | Role | Meaning |
+|---|---|---|
+| `<x>` | Match / Result | Regular match (single expression) / verbatim substitution in result. |
+| `<x,...>` | Match | Comma-separated list of expressions. |
+| `<x:w1,w2>` | Match | Restricted keyword list (matches one of the listed words). |
+| `<*x*>` | Match | Wild match (everything to end of statement). |
+| `<(x)>` | Match / Result | Extended expression (e.g., unquoted path) / smart stringify (leaves `(expr)` unquoted, quotes bare tokens). |
+| `<#x>` / `<%x%>` | Match | Single non-whitespace token / wildcard list (`a*,b*`). |
+| `[clause]` | Match / Result | Optional match clause (any order) / emitted only if matched (repeating when list-matched). |
+| `<"x">` / `<{x}>` / `<.x.>` | Result | Normal stringify / blockify (`{|| x}`) / logify (`TRUE` if matched, else `FALSE`). |
+| `\<`, `;`, `;;` | Result | `\<` emits literal `<`; `;` separates multiple statements in one result; `;;` separates adjacent result statements across continuation lines. |
 
 ## Debugging macro and command expansions
 

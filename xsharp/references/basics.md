@@ -24,9 +24,9 @@ END FUNCTION
 ```
 
 - **Namespaces**: X# 3 supports **file-scoped namespaces** (`NAMESPACE MyApp.Domain` at the top of a file, one per file) as well as block namespaces (`BEGIN NAMESPACE MyApp ... END NAMESPACE`, which may be nested). You can also qualify a type name directly (`CLASS MyApp.Domain.Customer`).
-- **Imports**: `USING Namespace` imports types; `GLOBAL USING Namespace` applies across the whole project (SDK projects also support `<ImplicitUsings>enable</ImplicitUsings>` and `<Using Include="..." />`); `USING STATIC Type` imports static members; `USING Alias := Namespace.Type` defines an alias; `GLOBAL::Namespace.Type` qualifies from the root global namespace (e.g., `GLOBAL::System.Console`).
+- **Imports**: `USING Namespace` imports types; `GLOBAL USING Namespace` applies across the whole project (SDK projects also support `<ImplicitUsings>enable</ImplicitUsings>` and `<Using Include="..." />`); `USING STATIC Type` imports static members; `USING Alias := Namespace.Type` defines a namespace or named/generic type alias (e.g., `USING IntList := System.Collections.Generic.List<INT>`; C# 12 tuple/pointer aliases and `USING UNSAFE` are not supported in X# 3.1); `GLOBAL::Namespace.Type` qualifies from the root global namespace (e.g., `GLOBAL::System.Console`).
 - **Line structure & comments**:
-  - Statements end at the newline. Use a trailing `;` to continue a statement, fluent chain, LINQ query, or `[Attribute];` onto the next line.
+  - Statements end at the newline. A **trailing `;`** (optionally followed by whitespace and `// ...` or `/* ... */` before the newline) is **line continuation**—use it for multi-line statements, fluent chains, LINQ queries, and `[Attribute];` lines, and never leave a stray `;` at the end of a finished statement. A **mid-line `;`** followed by another statement on the same line acts as a **statement separator** (`LOCAL a := 1 AS INT ; LOCAL b := 2 AS INT`).
   - Use `//` for line comments, `/* ... */` for block comments, and `///` for XML documentation comments. (Legacy `*` at start of line and `&&` in non-Core dialects are disabled by `ModernSyntax=true`.)
 - **Case sensitivity & escaping keywords**: X# is case-insensitive by default unless `/cs+` is set (watch for locals like `host` or `file` shadowing static types like `Host` or `File` in the same scope). Prefix hard keywords and xBase type tokens (`date`, `next`, `end`, `array`, `class`, etc.) with `@@` in variable, parameter, field, or unqualified identifier positions (e.g., `LOCAL @@date := "2026" AS STRING`); after `:` or `.` member access (`Random.Shared:Next`, `Console.In`, `range:End`), X# 3.1 Core accepts keywords directly, while `@@` remains valid across dialects. See [csharp-to-xsharp.md](csharp-to-xsharp.md) for the full keyword list.
 
@@ -58,11 +58,11 @@ xBase-specific types (`USUAL`, `ARRAY`, `DATE`, `FLOAT`, `CURRENCY`, `SYMBOL`, `
 ## Literals
 
 - **Strings**:
-  - `"text"`: plain string. **Backslashes are literal** (`"C:\temp\new"` does not escape `\t` or `\n`). Plain and `e"..."` strings are **single-line** (a raw newline fails with `XS1039`); concatenate across lines with `+ ;` or use `e"line1\nline2"`.
+  - `"text"`: plain string. **Backslashes are literal** (`"C:\temp\new"` does not escape `\t` or `\n`). Embed a literal `"` by doubling it: `"She said ""hi"""` (doubled `""` works in `"..."`, `i"..."`, and `e"..."`). Plain and `e"..."` strings are **single-line** (a raw newline fails with `XS1039`); for multiline text in any dialect (including pure `Core`, unless `NoStandardDefs=true`), use `TEXT TO varName ... ENDTEXT` (expands to a `System.Text.StringBuilder`), or concatenate with `+ ;` / `e"line1\nline2"`.
   - `e"a\nb\t\\\""`: extended string supporting C-style escapes (`\\`, `\"`, `\'`, `\0`, `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v`, `\xHHHH`, `\uHHHH`).
-  - `i"Total: {amount::F2}"`: interpolated string. Use **`::`** before format specifiers so formatting works regardless of `AllowDot`. Escape literal braces with `{{` and `}}`. **Caution**: when `AllowDot=true` (Core default), a single `:` inside `{...}` is parsed as a format separator—writing `{obj:Prop}` silently formats `obj` with format `"Prop"` instead of reading `Prop`! Use `{obj.Prop}` (under `AllowDot=true`) or extract into a local variable (`VAR p := obj:Prop`) before interpolating.
+  - `i"Total: {amount::F2}"`: interpolated string. Use **`::`** before format specifiers so formatting works regardless of `AllowDot`. Escape literal braces with `{{` and `}}`. **Cautions**: (1) when `AllowDot=true` (Core default), a single `:` inside `{...}` is parsed as a format separator—writing `{obj:Prop}` silently formats `obj` with format `"Prop"` instead of reading `Prop`! Use `{obj.Prop}` (under `AllowDot=true`) or extract into a local variable (`VAR p := obj:Prop`) before interpolating. (2) C#-style alignment (`i"{value,8::F2}"`) is **silently ignored** in X# 3.1—use `String.Format("{0,8:F2}", value)` or `:PadLeft(8)` when padding is required.
   - `ie"Row\t{id}"` or `ei"Row\t{id}"`: interpolated + escaped string.
-- **Characters**: `'A'` is a `CHAR` literal in Core, Vulcan, and XBaseNet (multi-char `'abc'` is invalid there). In VO, FoxPro, XPP, and Harbour, single quotes delimit strings; use `c'A'` or `c"A"` for a portable `CHAR` literal in any dialect.
+- **Characters**: `'A'` is a `CHAR` literal in Core, Vulcan, and XBaseNet (multi-char `'abc'` is invalid there). In VO, FoxPro, XPP, and Harbour, single quotes delimit strings; use `c'A'` or `c"A"` for a portable `CHAR` literal in any dialect. Unlike plain `"..."` strings, **`CHAR` literals DO process backslash escapes** (`'\n'`, `'\t'`, `'\\'`, `'\''`, `'\0'`, `c'\n'`).
 - **Numbers**: Supports decimal (`1_000_000`), hex (`0xFF_00`), and binary (`0b1010_0101`) with `_` digit separators. Suffixes: `U`/`u` (unsigned), `L`/`l` (32-bit signed), `S`/`s` (`REAL4`), `D`/`d` (`REAL8`), `M`/`m` (`DECIMAL`).
 - **Dates & DateTimes**: `2026.12.12`, `{^2026-12-12}`, and `{^2026-12-12 14:30:00}` work in all dialects (compiled to `System.DateTime` in Core; date literals compile to `DATE` in xBase dialects).
 - **Nulls**: Use `NULL` for reference types, nullable value types, and pointers (`NULL_STRING`, `NULL_OBJECT`, `NULL_PTR` also exist; note `/vo2` turns `NULL_STRING` into `String.Empty`).
@@ -85,6 +85,7 @@ count += b
 
 - When declaring multiple variables in one `LOCAL` statement (`LOCAL a, b AS INT`), a trailing `AS Type` propagates backward to preceding untyped names in that list.
 - **Persistent routine-scoped static locals**: `LOCAL STATIC counter := 0 AS INT` (or `STATIC LOCAL`) retains its value across calls (unlike C#, which has no `static` locals; `STATIC VAR` is rejected with `XS9044`—use an explicit type, and avoid in multi-threaded/async code without synchronization).
+- **File-level globals, constants, and file-private functions**: Outside a class, `GLOBAL count := 0 AS INT` and `DEFINE MaxItems := 10 AS INT` compile onto the assembly's generated `Functions` class. Prefixing with `STATIC` (`STATIC FUNCTION Helper() AS VOID`, `STATIC GLOBAL _cache := 0 AS INT`) restricts visibility to **the declaring `.prg` file only** (other files may reuse the same names). Unqualified variable lookup checks (1) `LOCAL`/parameters, (2) `SELF` instance members, then (3) `GLOBAL`/`DEFINE`.
 - Nullable types append `?`: `LOCAL age := NULL AS INT?` and `LOCAL note := NULL AS STRING?` (with `<Nullable>enable</Nullable>`). Note `?` attaches only to base type names—not array or tuple shorthand (see [expressions-and-calls.md](expressions-and-calls.md#nullable-types-and-null-safe-navigation)).
 
 ## Typed arrays and collections
@@ -152,11 +153,12 @@ All structured control-flow statements:
   - **Auto-breaks** after every non-empty `CASE`; do **not** put `EXIT` inside `SWITCH` (compile error). Stacked empty `CASE` labels fall through to the next body.
 - **`DO CASE` / `CASE condition` / `OTHERWISE` / `ENDCASE`**: Evaluates arbitrary boolean conditions top-to-bottom (like chained `IF`/`ELSEIF`).
 - **`FOR` / `NEXT`**: Supports `FOR VAR i := 0 TO limit - 1` and `FOR LOCAL i := 0 AS INT TO limit - 1 STEP 2 ... NEXT` (bounds are **inclusive**). With `DOWNTO`, `STEP` is **subtracted** (`i -= step`), so always pass a **positive** step (`FOR VAR i := 6 DOWNTO 0 STEP 2` → `6, 4, 2, 0`; passing `DOWNTO ... STEP -2` increments `i` and loops infinitely!). With `TO`, use a negative `STEP` (`FOR VAR i := 6 TO 0 STEP -2`) to count down.
-- **`FOREACH` / `NEXT`**: `FOREACH VAR item IN items ... NEXT` (and `FOREACH AWAIT VAR item IN asyncItems ... NEXT`).
+- **`FOREACH` / `NEXT`**: `FOREACH VAR item IN items ... NEXT` (and `FOREACH AWAIT VAR item IN asyncItems ... NEXT`). Always use one-word `FOREACH` in `Core` (two-word `FOR EACH` is FoxPro-only and fails with `XS9002` in `Core`). Unlike C# (`CS1656`), reassigning the iteration variable compiles with `warning XS9064` (mutating only the local copy, not the underlying collection).
 - **`WHILE` / `END WHILE`** (or `DO WHILE ... ENDDO`) and **`REPEAT ... UNTIL condition`**.
 - **Loop jumps**: `EXIT` exits the enclosing loop (C# `break`); `LOOP` jumps to the next iteration (C# `continue`).
-- **`WITH expr ... END WITH`**: Member-access shorthand inside a block (`:Prop := value` targets `expr`).
+- **`WITH expr [AS Type] ... END WITH`**: Member-access shorthand inside a block (`:Prop := value` targets `expr`); adding `AS SubType` narrows/casts the `WITH` target cleanly (e.g., `WITH baseRef AS SubBox`).
 - **`BEGIN SCOPE ... END SCOPE`**: Introduces a nested local variable scope block.
+- **Built-in console statements `?` / `??`**: `? a, b` and `?? a, b` work in all dialects (including pure `Core`, with no `XSharp.RT`). Unlike `Console.WriteLine`, **`?` outputs a *leading* newline** before space-separated values and **`??` outputs no leading newline**; prefer `Console.WriteLine`/`Console.Write` in modern Core code.
 
 ## Exceptions and resource cleanup
 

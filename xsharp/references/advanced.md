@@ -25,7 +25,7 @@ PUBLIC STATIC CLASS Utilities
 END CLASS
 ```
 
-Supported constraints: `CLASS`, `STRUCTURE` (or `STRUCT`), a base class or interface name, and `NEW()`. Multiple constraints for one type parameter are comma-separated (`WHERE T IS CLASS, IDisposable, NEW()`); multiple type parameters repeat `WHERE U IS ...`.
+Supported constraints: `CLASS`, `STRUCTURE` (or `STRUCT`), a base class or interface name, and `NEW()`. Multiple constraints for one type parameter are comma-separated (`WHERE T IS CLASS, IDisposable, NEW()`); multiple type parameters repeat `WHERE U IS ...`. C# 7.3+ / 8+ constraints `notnull` (`XS0246`), `unmanaged` (`XS0246`), and `class?` (`XS9002`) are **not** supported in X# 3.1 syntax.
 
 ## Delegates, lambdas, and xBase codeblocks
 
@@ -68,7 +68,9 @@ FUNCTION DemoLambdas() AS VOID
 END FUNCTION
 ```
 
-- Notice that `{ ... => ... }` lambdas do not take a leading `ASYNC` keyword in X# grammar; for inline async callbacks use `ASYNC DELEGATE(...) { ... }`, or wrap an `ASYNC METHOD` call inside `{ ctx => HandleAsync(ctx) }`.
+- **Lambda body forms**: `{ params => body }` accepts (1) a single expression (`{ x => x * 2 }`), (2) a single-line comma-separated expression list returning the last expression (`{ x AS INT => x += 1, x * 2 }`), or (3) a multi-line statement block whose first statement **must start on a new line** after `=>` (putting `{ x AS INT => RETURN x * 2 }` on one line fails with `XS9002`).
+- **Async callbacks**: `{ ... => ... }` lambdas do not take a leading `ASYNC` keyword in X# grammar; for inline async callbacks use `ASYNC DELEGATE(...) { ... }`, or wrap an `ASYNC METHOD` call inside `{ ctx => HandleAsync(ctx) }`.
+- **Method groups & explicit delegate construction**: Standard method-group conversion works directly (`LOCAL fn := MyStaticMethod AS Func<INT, INT>` or `LOCAL instFn := obj:AddTo AS Func<INT, INT>`). In existing VO/X# code you may also see the explicit delegate constructor form `MyDelegate{obj, @MyClass.AddTo()}`.
 
 ### Legacy xBase codeblocks (non-Core dialects)
 

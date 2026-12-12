@@ -12,9 +12,9 @@ Listed from highest to lowest precedence (parenthesize whenever mixing operators
 | Postfix / prefix / casts | `x++`, `x--`, `(Type) x`, `AWAIT x`, `+x`, `-x`, `~x`, `@x`, `^x`, `STACKALLOC` | Unary `~` is bitwise NOT; unary `^` is from-end `Index` (`^1`). |
 | Type checks | `x IS Type [VAR id]`, `x IS NOT NULL`, `x IS NOT Type [VAR id]`, `x ASTYPE Type` | `ASTYPE` is C#'s `as` (safe cast returning `NULL`). |
 | Exponentiation | `^`, `**` | Compiles to `Math.Pow(a, b)` (`REAL8`), **not** XOR. |
-| Multiplicative / additive | `*`, `/`, `%` then `+`, `-` | Watch `/vo12` (Clipper float division) in legacy VO projects. |
+| Multiplicative / additive | `*`, `/`, `%` then `+`, `-` | Watch `/vo12` (Clipper float division) in legacy VO projects. Binary `-` on `STRING` (trims trailing spaces) is xBase/non-Core only (`error XS0019` in Core). |
 | Shift | `<<`, `>>` | Right operand converted to `INT`. |
-| Relational | `<`, `<=`, `>`, `>=`, `==`, `=`, `!=`, `<>`, `#`, `$` | `==` is exact equality. `a $ b` checks whether string `a` is a substring of `b` (null-safe, case-sensitive). In non-Core dialects, `=` and `!=`/`<>`/`#` on strings follow `SetExact()` (prefix match when `FALSE`). |
+| Relational | `<`, `<=`, `>`, `>=`, `==`, `=`, `!=`, `<>`, `#`, `$` | `==` is exact equality. Unlike C#, `<`, `<=`, `>`, `>=` work directly on `STRING` in Core using culture-sensitive comparison (`"B" < "a"` is `FALSE`; use `String.CompareOrdinal` for ordinal order). `a $ b` checks whether string `a` is a substring of `b` (null-safe, case-sensitive). In non-Core dialects, `=` and `!=`/`<>`/`#` on strings follow `SetExact()` (prefix match when `FALSE`). |
 | Bitwise | `&` (AND), `~` (XOR), `\|` (OR) | **Binary `~` is bitwise XOR** (not `^`). Pseudo-functions `_AND(...)`, `_OR(...)`, `_XOR(...)`, `_NOT(...)` also exist. |
 | Logical | `!` / `.NOT.`, `&&` / `.AND.`, `.XOR.`, `\|\|` / `.OR.` | In VO/VFP/XPP/Harbour (without `ModernSyntax=true`), `&&` starts a single-line comment—use `.AND.` there. In FoxPro, `AND`/`OR`/`NOT`/`XOR` keywords are also accepted. |
 | Null-coalescing | `??`, `DEFAULT` | `a ?? b` and `a DEFAULT b` return `a` if non-null, else evaluate `b`. |
@@ -105,9 +105,11 @@ With `AZ=false`, ordinary bracket indexing is 1-based; avoid mixing 1-based inde
 
 ## Parameters, arguments, and local functions
 
-Declare required parameters as `name AS Type` and optional parameters as `name := defaultExpr AS Type`. Unlike C#, X# permits parameters with default values at any position in the parameter list.
+Declare required parameters as `name AS Type` and optional parameters as `name := defaultExpr AS Type`. In **Core** dialect, optional parameters must appear after all required parameters (`error XS1737`, matching C#), and skipping a middle argument positionally (`Foo(1, , 3)`) fails with `error XS0839`—use **named arguments** (`Foo(a := 1, c := 3)`) instead. (Non-trailing defaults and positional `, ,` skipping are non-Core/xBase runtime features.)
 
 When `NamedArgs=true` (default in Core), pass arguments by name using `:=`: `Connect(host := "localhost", timeout := 30)`.
+- **Named-argument vs local-assignment collision**: If a local variable has the same name as a parameter (e.g., `LOCAL host`), `Connect(host := "x")` assumes named-argument syntax and emits `warning XS9054`; wrap `Connect((host := "x"))` if you intentionally want an inline assignment expression.
+- **Named `REF`/`OUT` arguments**: `Swap(a := REF sx, b := REF sy)` and `MakeOut(result := OUT outVal)` work, but **named `OUT VAR`** (`TryParse(result := OUT VAR n)`) is rejected (`XS9002`/`XS9065`)—pass `OUT VAR n` positionally or declare `LOCAL n` beforehand.
 
 | Parameter declaration | Call-site syntax | Behavior |
 |---|---|---|
@@ -117,7 +119,7 @@ When `NamedArgs=true` (default in Core), pass arguments by name using `:=`: `Con
 | `x IN INT` | `x` or `IN x` | Read-only by-reference parameter. |
 | `values PARAMS INT[]` | `1, 2, 3` or an `INT[]` | Variable number of arguments. |
 
-Note: In Core, `@x` can take an address (in unsafe contexts) or pass by ref with `/vo7`; prefer explicit `REF x` in modern managed code.
+Note: Always write `REF x` explicitly in modern Core—omitting `REF` on an assignable variable emits `warning XS9071` and auto-adds `REF` (still mutating the caller's variable!), while passing `NULL` to a `REF` parameter fails in Core (`XS1503` / `XS1510`). In Core, `@x` can take an address (in unsafe contexts) or pass by ref with `/vo7`.
 
 ### Local functions
 
