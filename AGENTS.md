@@ -49,9 +49,10 @@ This repository contains two Agent Skills maintained by the user:
 
 - Preserve the safety guarantees in `vfp-verify/scripts/run-vfp9-oracle.ps1`:
   - Reject non-ASCII input and write staged PRGs as **ASCII with CRLF line endings and no UTF-8 BOM** (VFP9 rejects UTF-8 BOMs when executing PRGs).
+  - Configure VFP9 non-interactively (`SET TABLEPROMPT OFF`, `SET SAFETY OFF`, `SET TALK OFF`, etc.) so missing tables or prompts do not block on hidden modal dialogs.
   - Stage temporary `.prg`/`.fxp` files in a unique `%TEMP%` directory, refuse to overwrite existing report or `.error` files, and never write oracle artifacts or generated cursors into this repository or a target project.
-  - Always clean up the VFP9 COM instance (`QUIT` + `Marshal.FinalReleaseComObject`) and remove the temporary staging directory in `finally`.
-  - Keep the script compatible with Windows PowerShell 5.1 as well as PowerShell 7+.
+  - Track the exact spawned `$vfp.ProcessId`, bind only that PID to a Win32 Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) and bounded `-TimeoutSeconds` watchdog, attempt graceful VFP teardown (`ON ERROR`/`ON SHUTDOWN`/`ROLLBACK`/`CLOSE ALL`/`Quit()` + `Marshal.FinalReleaseComObject`), verify process exit (force-killing only that exact PID if still alive), and then remove the temporary staging directory in `finally` — never touch unrelated `vfp9.exe` instances.
+  - Keep the script (and embedded C# `Add-Type` helper) compatible with Windows PowerShell 5.1 as well as PowerShell 7+.
 
 ### Evidence, compatibility claims, and verification
 
