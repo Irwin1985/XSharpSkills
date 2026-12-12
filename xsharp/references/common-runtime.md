@@ -18,7 +18,20 @@ X# 3 ships official runtime NuGet packages targeting both **.NET Framework 4.7 (
 | `XSharp.VOSDK` | `VOConsoleClasses`, `VOSystemClasses`, `VORDDClasses`, `VOGUIClasses`, `VOSQLClasses`, `VOInternetClasses`, `VOWin32APILibrary`, `VOReportClasses` | `XSharp.VO` | Ported untyped VO application frameworks (**.NET Framework 4.7 only**). |
 | `XSharp.VOSDKTyped` | `XSharp.VOConsoleClasses`, `XSharp.VOSystemClasses`, `XSharp.VORDDClasses`, `XSharp.VOSQLClasses` | `XSharp.VO` | Typed VOSDK class libraries. |
 
-Additional specialized libraries in the X# ecosystem include `XSharp.VFP.UI` (Visual FoxPro forms/controls UI layer) and `XSharp.SQLRdd` (SQL-backed RDD driver). Exact package names and versions can vary across releases; match the version pinned in the project or verify available packages in the configured NuGet feeds.
+Additional specialized libraries in the X# ecosystem include `XSharp.VFP.UI` (Visual FoxPro forms/controls UI layer), `XSharp.SQLRdd` (SQL-backed RDD driver), and `XSharp.MacroCompiler.Full` (Roslyn-backed macro compiler). Exact package names and versions can vary across releases; match the version pinned in the project or verify available packages in the configured NuGet feeds.
+
+## UI, GUI, and legacy compatibility layers
+
+Choose the UI/compatibility layer based on target platform and whether you are building greenfield vs porting:
+
+| UI / compatibility layer | Target frameworks & OS | Best fit & constraints |
+|---|---|---|
+| **ASP.NET Core** (Web API / web UI) | `net8.0+`, cross-platform | Recommended for web backends, services, and cross-platform UIs (pure `Core`). |
+| **Windows Forms** (`UseWindowsForms=true`) | `net8.0-windows` (or `net472`), Windows | Cleanest modern Windows desktop path in pure X# (`dotnet build` supported; initialize DPI/visual styles explicitly—no C# `ApplicationConfiguration`). |
+| **WPF** (`UseWPF=true`, pure X# code / `XamlReader`) | `net8.0-windows`, Windows | Supported in pure X# code; avoid compiled `x:Class` `.xaml` under `dotnet build` on `.NET 8+` (`MC1000`). |
+| **`XSharp.VOSDK`** (`VOGUIClasses`, `VOReportClasses`, etc.) | **`net47` / `net472` only**, Windows | Untyped Visual Objects GUI/window/dialog/menu compatibility layer for `VOXporter` apps. |
+| **`XSharp.VOSDKTyped`** | `net47` and `net8.0` | Typed VOSDK Console/System/RDD/SQL libraries (does **not** bundle `VOGUIClasses`). |
+| **`XSharp.VFP.UI`** | Windows desktop | Visual FoxPro `Form`/`FormSet`/`Grid`/`PageFrame`/menu/`CursorAdapter` compatibility layer (separate from `XSharp.VFP`; actively evolving). |
 
 ### Resolution and troubleshooting order
 
@@ -62,7 +75,7 @@ When maintaining existing xBase code, **do not blindly substitute .NET APIs** wi
 ### Files, memory, macros, symbols, and codeblocks
 - xBase file functions (`FOpen`, `FCreate`, `FRead`, `FWrite`, `FSeek`, `FClose`) use `XSharp.Core` managed `FileStream` tables and `FError()` status codes rather than .NET `FileStream` exceptions. **Important VO migration difference**: unlike original VO, the `IntPtr` handle returned by `FOpen()`/`FCreate()` is an internal table key—**not** a Win32 OS file handle—so never pass it to Win32 P/Invoke APIs.
 - Unmanaged static memory (`MemAlloc`/`MemFree`) uses `Marshal.AllocHGlobal` with guard blocks; unlike original VO, closing a memory group does not automatically free its blocks. Use `MemTrace(TRUE)` and `MemWalk(callback)` (where `callback` is `FUNCTION Walker(pMem AS PTR, nSize AS DWORD) AS LOGIC`) to audit unreleased allocations.
-- `MCompile()` and `MExec()` (and `&` macro evaluation) compile and execute strings dynamically via `XSharp.MacroCompiler`. Never pass untrusted input into macro evaluation. Custom macro error handling can be registered via `RuntimeState.MacroCompilerErrorHandler`.
+- `MCompile()` and `MExec()` (and `&` macro evaluation) compile and execute strings dynamically via `XSharp.MacroCompiler` (fast default, bundled in `XSharp.RT`). If runtime macros require full Roslyn X# syntax beyond the fast macro compiler, reference `XSharp.MacroCompiler.Full` (plus `XSharp.Scripting`/`XSharp.CodeAnalysis`) and register it once at startup with `SetMacroCompiler(TYPEOF(XSharp.MacroCompiler))`. Never pass untrusted input into macro evaluation; custom error handling can be registered via `RuntimeState.MacroCompilerErrorHandler`.
 - `ErrorBlock()` gets or replaces the active runtime error handler callback; always restore the previous `CODEBLOCK` in `FINALLY`.
 - `#Name` creates a `SYMBOL` literal. A `CODEBLOCK` (`{|x| x + 1}`) is invoked with `Eval(cb, args...)` and inspected with `CParamCount(cb)`. In X# 3.1, nested codeblocks in macro scripts can access surrounding locals. See [advanced.md](advanced.md) for `.NET` lambdas vs xBase codeblocks.
 

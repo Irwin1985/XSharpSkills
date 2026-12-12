@@ -152,6 +152,9 @@ END CLASS
 ## Related references
 
 - Recommended greenfield `.xsproj` & modern app recipes: [modern-dotnet-patterns.md](modern-dotnet-patterns.md)
+- Visual Objects (VO) migration specifics & VOSDK: [vo.md](vo.md#migrating-from-visual-objects-vo-to-x)
+- Visual FoxPro (VFP) migration paths & traps: [foxpro-vfp.md](foxpro-vfp.md#migrating-from-visual-foxpro-vfp-to-x)
 - Compiler switches (`VO1`–`VO17`, `AZ`, `ModernSyntax`, `Nullable`): [compiler-options.md](compiler-options.md)
+- Performance & eliminating legacy overhead (`/lb`, `USUAL`, `CLIPPER`, `/fox2`): [performance-and-optimization.md](performance-and-optimization.md)
 - 7-dialect comparison matrix: [dialects.md](dialects.md)
 - X# 3 NuGet packages & `XSharp.RT` vs .NET BCL mapping: [common-runtime.md](common-runtime.md)

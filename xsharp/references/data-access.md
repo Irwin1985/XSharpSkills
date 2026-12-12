@@ -14,15 +14,23 @@ In modern X# applications (Core or any dialect on .NET 8+), standard .NET data l
 
 DBF support is provided by `XSharp.RDD` (bundled in the `XSharp.RT` NuGet package). For work-area code examples, see [vo.md](vo.md#dbf-work-areas).
 
-- **Modern .NET 8+ codepage prerequisite**: Before opening ANSI/OEM DBF files on .NET 8/9/10+, register legacy codepages once at application startup:
+- **Modern .NET 8+ codepage prerequisite**: Before opening ANSI/OEM DBF files on .NET 8/9/10+, register legacy codepages once at application startup (or ensure `XSharp.RuntimeState` is initialized first):
   ```xsharp
   System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance)
   ```
-- **Choose the matching driver**: Common drivers include `DBFNTX`, `DBFCDX`, and `DBFVFP` (plus Advantage drivers where native client libraries are installed). Confirm the driver matches the table, index (`.ntx`/`.cdx`), and memo (`.dbt`/`.fpt`) format.
-- **Track selected work areas & aliases**: Functions like `Eof()`, `FieldGet()`, and `DbSkip()` operate on the currently selected work area unless qualified (`ALIAS->FIELD` or `(alias)->(Eof())`). Save `Select()` and restore `DbSelectArea(oldArea)` in `FINALLY`; always close opened areas on both success and failure.
-- **Orders, locking, and deleted records**: Set the intended index order before `DbSeek()` and match key expressions and collation (`SetCollation()`). Treat shared/exclusive open flags, record/file locking (`RLock()`/`FLock()`/`DbUnlock()`), deleted-record visibility (`SetDeleted()`), and memo/blob fields as explicit requirements.
+- **Choose the matching driver (`XSharp.RDD`)**: Confirm the driver matches the table, index, and memo format (and native client bitness for Advantage):
+
+| Driver family | Driver names | Format & requirements |
+|---|---|---|
+| Standard DBF + index/memo | `DBFNTX` (`.dbt`/`.ntx`), `DBFCDX` (`.fpt`/`.cdx`), `DBFVFP` (`.fpt`/`.cdx` + VFP types/NULL/auto-inc/DBC) | Bundled in `XSharp.RDD` (`XSharp.RT` NuGet). Pure managed .NET. |
+| Minimal / no-index DBF | `DBF` / `CAVODBF` (DBF only), `DBFDBT` (DBF + DBT), `DBFFPT` (DBF + FPT) | Bundled in `XSharp.RDD` when index support is not needed. |
+| Advantage Database Server | `ADSADT`, `AXDBFCDX`, `AXDBFNTX`, `AXDBFVFP`, `Advantage.ADSADT`, `Advantage.AXSQLCDX`/`NTX`/`VFP` | Requires external native Advantage client libraries (`ACE32`/`ACE64`, `adsloc32`/`adsloc64`) matching process `<PlatformTarget>` (`x86` vs `x64`). |
+| SQL-backed RDD | `XSharp.SQLRdd` | Separate library exposing SQL Server/ODBC/OLE DB/SQLite via RDD workareas. |
+
+- **Thread-local workareas & concurrency (`Workareas.MaxWorkareas = 4096`)**: Each OS thread owns its own `Workareas` table (up to 4,096 areas per thread via `ThreadLocal<RuntimeState>`; VFP `DataSession` further isolates areas per session). Functions like `Eof()`, `FieldGet()`, and `DbSkip()` operate on the thread's currently selected area unless qualified (`ALIAS->FIELD` or `(alias)->(Eof())`). Save `Select()` and restore `DbSelectArea(oldArea)` in `FINALLY`, always close opened areas, and **never hold open workareas across `AWAIT` boundaries** in ASP.NET Core or async code (continuations may resume on a different thread; see [deployment-and-debugging.md](deployment-and-debugging.md#net-runtime-behavior-for-x-applications-coreclr-vs-net-framework)).
+- **Orders, locking, deleted records, and Rushmore**: Set the intended index order before `DbSeek()` and match key expressions and collation (`SetCollation()`). Treat shared/exclusive open flags, record/file locking (`RLock()`/`FLock()`/`DbUnlock()`), deleted-record visibility (`SetDeleted()`), and memo/blob fields as explicit requirements. **Important performance note**: Rushmore query optimization is **not yet implemented** in `XSharp.RDD`—rely on index orders (`DbSetOrder`, `DbSeek`, `DbSetScope`, `KEYMATCH()`) rather than unindexed `SET FILTER` / `LOCATE` scans on large tables (see [performance-and-optimization.md](performance-and-optimization.md)).
 - **Do not copy library project flags**: The `XSharp.Rdd` library's own internal build options (`AZ`, `AllowDot`, `EnforceSelf`) are not application defaults. Follow the target application's `.xsproj` settings and NuGet references.
-- **Driver-specific features**: Advantage (ADS) functions require native ADS client libraries and platform support. Do not assume generic transaction semantics across plain DBF drivers.
+- **Transactions**: Do not assume generic ACID transaction semantics across plain DBF drivers.
 
 ### Workarea events (`CoreDb.Notify` and `IDbNotify`)
 

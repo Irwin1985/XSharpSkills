@@ -157,12 +157,29 @@ FUNCTION ScanNames(path AS STRING) AS VOID
 
 The last two flags request shared and read-only access. VOSDK data classes such as `DBServer` are a separate layer above the functional RDD API.
 
-## VOSDK, GUI resources, and porting patterns
+## Migrating from Visual Objects (VO) to X#
 
-When maintaining larger ported VO applications, the original source, exporter-generated code, and referenced VOSDK libraries often define behavior more clearly than isolated snippets:
+When porting an existing Visual Objects codebase (or maintaining a `VOXporter` output), keep `<Dialect>VO</Dialect>` and the original VO compatibility switches (`VO1`–`VO17`, `AZ=false`, `LB`, `MemVar`) until the application compiles and passes end-to-end runtime verification; only then modernize incrementally (see [modernizing-legacy-code.md](modernizing-legacy-code.md)).
 
-- **Dynamic OOP helpers**: `CreateInstance(#ClassName)`, `IsInstanceOf`, `IsAccess`, `IsAssign`, and `IsMethod` support dynamic VO frameworks and designers—confirm types are registered and members remain accessible before refactoring `ACCESS`/`ASSIGN` or renaming classes.
-- **GUI, resources, and generated files**: VO windows, dialogs, menus, forms, and `.rc` / `.xsfrm` / `.xsmnu` resources usually involve VOSDK GUI assemblies and generated `.prg` files. Trace startup, generated classes, resource IDs, and designer-owned files together and preserve the existing project layout.
-- **Porting original VO projects**: When comparing exporter output (such as `VOXporter` before/after projects), separate compiler behavior, `XSharp.VO` runtime behavior, VOSDK frameworks, RDD drivers, and third-party native dependencies before replacing components. When a local X# reference checkout is available, see `XSharp.VO.Tests/OOPTests.prg`, `src/Samples/VOExporterExamples/After`, and `docs/Porting/VO Port - Getting Started.md`.
+### Recommended VO → X# workflow
+
+1. **Export & compile baseline**: Run `VOXporter` to convert VO repositories/AEFs into an X# solution, convert `.xsproj` files to SDK style, and replace local DLL/GAC links with X# 3 NuGet packages (`XSharp.VO`, plus `XSharp.VOSDK` on `net47`/`net472` or `XSharp.VOSDKTyped` on `net47`/`net8.0`).
+2. **Replace native third-party VO libraries**: Native VO DLLs cannot load directly in .NET—replace libraries such as `bBrowser`, `ReportPro`, `FabTools`, `Xs2Ado` (`VO2Ado`), `SEUIXP`, and `RightSLE` with their .NET/X# ports.
+3. **Preserve generated GUI & resource layout**: VO windows, dialogs, menus, and `.rc` / `.xsfrm` / `.xsmnu` files depend on VOSDK GUI assemblies (`VOGUIClasses.dll`, `net47` only) and generated `.prg` files. Keep UTF-8 BOMs out of `.rc` files (`XS9xxx` warnings) and trace resource IDs before moving files.
+4. **Preserve dynamic OOP hooks**: `CreateInstance(#ClassName)`, `IsInstanceOf`, `IsAccess`, `IsAssign`, and `IsMethod` support dynamic VO frameworks and designers—confirm types remain registered and accessible before refactoring `ACCESS`/`ASSIGN` or renaming classes.
+
+### Hard VO vs .NET / X# breaking differences to fix manually
+
+| VO behavior | X# / .NET reality | Manual migration fix |
+|---|---|---|
+| Adding methods to classes in another module/library | .NET forbids adding methods to compiled types in external assemblies (`compat-VO`). | Rewrite as **extension methods** (`SELF` parameter in a `STATIC CLASS`) or **subclass** the target type. |
+| `FOpen()` / `FCreate()` returning Win32 OS handles | X# returns managed `FileStream` table keys (`IntPtr`), **not** Win32 OS handles. | Never pass `FOpen()` handles to Win32 P/Invoke APIs; use `FileStream` / `SafeFileHandle` when an OS handle is required. |
+| Closing a `MemAlloc` memory group frees all blocks | `XSharp.Core` allocates via `Marshal.AllocHGlobal`; closing a group does **not** auto-free blocks. | Free allocations explicitly with `MemFree()`; audit leaks using `MemTrace(TRUE)` and `MemWalk(callback)`. |
+| `Axit()` deterministic cleanup | `Axit()` compiles to a GC finalizer running non-deterministically on the finalizer thread (cannot touch UI controls directly). | Move handle/resource cleanup into `IDisposable.Dispose()` (`USING VAR`) or explicit `Destroy()`/`Close()` methods. |
+| 32-bit VO pointers & structs on 64-bit .NET | `LONGINT` is 32-bit while `PTR` (`IntPtr`) is 64-bit on `x64`, shifting `VOSTRUCT` field offsets and breaking 32-bit native DLLs/OCXs. | Use `PTR`/`NINT` for native handles, audit `VOSTRUCT` layouts, or pin `<PlatformTarget>x86</PlatformTarget>` while 32-bit native/OCX dependencies remain. |
+| `XSharp.VOSDK` vs `XSharp.VOSDKTyped` | Untyped `XSharp.VOSDK` (including `VOGUIClasses`/`VOReportClasses`) targets **`net47` only**; `XSharp.VOSDKTyped` targets `net47` and `net8.0` (Console/System/RDD/SQL only). | Keep untyped VOSDK GUI apps on `net472` (or multi-target `net472;net8.0` for shared business/data libraries) until migrating UI to WinForms/WPF/Web. |
+| Legacy Vulcan.NET runtime coexistence (BYOR removed in X# 3.0) | X# 3 no longer maps `USUAL`/`DATE` to Vulcan DLLs automatically. | When temporarily interoping with compiled Vulcan DLLs, convert `USUAL` via `(OBJECT)`, `DATE` via `(System.DateTime)`, and call `VulcanRTFuncs.Functions.*` explicitly. |
+
+When a local X# reference checkout is available, see `XSharp.VO.Tests/OOPTests.prg`, `src/Samples/VOExporterExamples/After`, and `docs/Porting/VO Port - Getting Started.md`.
 
 Verified on X# Empordà 3.1 (.NET 8, `Dialect=VO`, `XSharp.VO` 3.1.0, `XSharp.RDD`): `USUAL`/array/codeblock, `CLIPPER`, `ErrorBlock`, date-format save/restore, and DBFNTX scan examples. With `AZ=true`, bracket indices become 0-based while `ADel(items, 2)` remains 1-based.

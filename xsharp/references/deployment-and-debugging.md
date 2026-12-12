@@ -50,6 +50,26 @@ When reading stack traces, inspecting IL (e.g., ILSpy), using reflection, or cal
    - To rule out stale shared compiler server state during parallel/mixed-casing builds, test with `dotnet build -p:UseSharedCompilation=false`.
 3. **Isolate**: Reduce tricky compiler or runtime issues to a minimal `.xsproj` preserving `<Dialect>`, `<TargetFramework>`, and active options, then run `dotnet build` / `dotnet test` and capture the exact command and output.
 
+## `.NET` runtime behavior for X# applications (CoreCLR vs .NET Framework)
+
+When running X# applications on modern `.NET 8/9/10+` (CoreCLR) or migrating from `.NET Framework 4.x`, account for these runtime behaviors:
+
+- **`RuntimeState` and `Workareas` are `ThreadLocal` (critical `ASYNC` / ASP.NET Core trap)**:
+  - In `XSharp.Core`, `XSharp.RuntimeState` stores per-thread settings (`SetExact`, `SetDateFormat`, `SetDeleted`, `SetCollation`, etc.) and open DBF `Workareas` in a `ThreadLocal<RuntimeState>` that clones the initial state when each OS thread first accesses it.
+  - Across `AWAIT` boundaries in ASP.NET Core or `Task.Run`, execution can resume on a **different ThreadPool thread** with different `SET` settings or an empty workarea table. Never hold open DBF workareas or rely on temporary `SetExact()`/`SetDateFormat()` mutations across `AWAIT` points—run RDD work synchronously on an isolated scope/dedicated thread, use VFP `DataSession` isolation, or use async ADO.NET / EF Core.
+- **`RuntimeState.Dialect` detection under C# hosts and `dotnet test`**:
+  - `RuntimeState` auto-detects the active dialect from `[XSharp.Internal.CompilerVersionAttribute]` on **`Assembly.GetEntryAssembly()`**.
+  - When a runtime-backed X# library (`VO`, `FoxPro`, `XPP`, `Harbour`) is hosted inside a **C# executable** or **`dotnet test` (`testhost`)**, the entry assembly does not carry that X# dialect attribute. Set `XSharp.RuntimeState.Dialect := XSharp.XSharpDialect.FoxPro` (or `VO`/`XPP`) explicitly during host/test startup whenever dialect-sensitive runtime behavior matters.
+- **No GAC on `.NET 8+`**: Modern .NET does not load assemblies from the Global Assembly Cache. Deploy all runtime packages (`XSharp.Core`, `XSharp.RT`, `XSharp.MacroCompiler`, dialect DLLs) and native libraries side-by-side via NuGet / `dotnet publish`.
+- **Codepages and non-Windows defaults**: `XSharp.Core` registers `CodePagesEncodingProvider.Instance` inside `RuntimeState`'s static constructor on `.NET 5+`, but pure-`Core` apps (or code reading ANSI/OEM files before touching `RuntimeState`) must call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` explicitly. On Linux/macOS (`!RuntimeState.RunningOnWindows`), `RuntimeState` defaults to DOS codepage `437`, Win codepage `1252`, and `CollationMode.Unicode`.
+- **GC, finalizers, and `AppDomain` changes**:
+  - `DESTRUCTOR()` / `Axit()` runs non-deterministically on the GC finalizer thread—never touch WinForms/VOSDK UI handles in a finalizer; implement `IDisposable` (`USING VAR`) instead and avoid `GC.Collect()`/`CollectForced()` in hot paths.
+  - `.NET 8+` runs in a single `AppDomain` (no `AppDomain.CreateDomain` sandboxes); use `System.Runtime.Loader.AssemblyLoadContext` for dynamic plugin loading/unloading.
+- **Globalization (ICU vs NLS)**: Modern `.NET` uses ICU by default (instead of legacy Windows NLS), which can subtly change culture-sensitive string sorting (`"a" < "b"`) and date/number formatting—use `StringComparison.Ordinal` and `CultureInfo.InvariantCulture` for keys, protocols, and serialized formats.
+- **Single-file, ReadyToRun, Trimming, and NativeAOT**:
+  - Under `<PublishSingleFile>true</PublishSingleFile>`, `Assembly.Location` returns an empty string—resolve adjacent config/DBF/INI files via `AppContext.BaseDirectory`.
+  - `<PublishReadyToRun>true</PublishReadyToRun>` (R2R) safely accelerates cold startup for pure-Core deployments, whereas IL trimming and NativeAOT conflict with late binding (`/lb`), macro compilation (`MCompile`/`&`), `Send()`/`CreateInstance()`, and dynamic RDD loading.
+
 ## Deployment and publishing checks
 
 - **Pure Core apps**: Deploy like standard .NET apps (`dotnet publish -c Release`), requiring only the target .NET runtime (or self-contained RID publish). No X# runtime DLLs are needed unless referenced. Compiled pure-Core (and `.NET 8+` `XSharp.RT`-backed) assemblies run cross-platform on Linux/macOS/containers, though **building** `.xsproj` requires an environment with the X# compiler/MSBuild targets installed (see [projects-and-builds.md](projects-and-builds.md)).

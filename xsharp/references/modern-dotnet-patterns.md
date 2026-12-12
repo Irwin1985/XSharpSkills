@@ -29,6 +29,17 @@ For pure .NET applications with no legacy xBase dependencies, use `<Dialect>Core
 - **Why each setting helps**: `AZ=true` aligns array indexing with .NET (`Span`, `Index`, `Range`, BCL APIs); `AllowDot=true` allows both `:` and `.` on instance members; `NamedArgs=true` enables `name := value`; `ModernSyntax=true` turns off legacy `*`/`&&` comments and `[...]` bracket strings; `EnforceOverride=true` catches accidental method hiding; `Nullable=enable` turns on null-state flow analysis; `ImplicitUsings=enable` auto-generates global usings for the selected SDK.
 - **When to pick another dialect**: Use `<Dialect>XBaseNet</Dialect>` (plus `XSharp.RT`) if you need xBase types (`USUAL`, `DATE`, `ARRAY`) or RDDs without memvars/legacy comments; match `<Dialect>VO</Dialect>`, `FoxPro`, `XPP`, `Harbour`, or `Vulcan` when maintaining or porting legacy codebases.
 
+## Modern X# design guidelines
+
+When writing new X# 3.x code on `.NET 8+`:
+
+- **Choose the right type shape**: Use `RECORD` for immutable DTOs and value-equality domain models, `STRUCTURE` / `RECORD STRUCTURE` for small value types (pass larger structs with `p IN MyStruct`), and `SEALED CLASS` by default unless a class is intentionally designed for inheritance (`VIRTUAL`/`OVERRIDE`).
+- **Keep pure domain libraries in `Core`**: Even in solutions that maintain legacy VO/VFP UI or RDD adapters, isolate core domain logic, HTTP/JSON clients, and web APIs in `<Dialect>Core</Dialect>` (`AZ=true`, `Nullable=enable`, zero `XSharp.RT` dependency).
+- **Avoid global/static mutable state in web and async code**: Do not use `GLOBAL`, `STATIC LOCAL`, `MEMVAR`, or open DBF workareas across `ASYNC`/`AWAIT` or ASP.NET Core requests (`RuntimeState` and `Workareas` are `ThreadLocal`; continuations can hop ThreadPool threads). Inject services and `IOptions<T>` via primary constructors instead.
+- **Follow async and resource discipline**: Always propagate `CancellationToken` on async I/O, never block on tasks with `:Result` / `:Wait()` in ASP.NET Core or UI threads, and prefer `IDisposable`/`IAsyncDisposable` (`USING VAR`, `BEGIN USING AWAIT`) over `DESTRUCTOR()` / `Axit()`.
+- **Public API hygiene**: Specify visibility explicitly (`PRIVATE`, `PROTECT`, `INTERNAL`, `PUBLIC`—never rely on X#'s `PUBLIC` default), use consistent PascalCase on public types/members so case-sensitive C# consumers interoperate cleanly, and prefer typed .NET primitives/collections over `USUAL`/`ARRAY` at public boundaries.
+- **Performance mindset**: Avoid `/lb+`, `CLIPPER`, `USUAL`, and per-request `JsonSerializerOptions{}` or uncompiled `Regex` allocations on hot paths; see [performance-and-optimization.md](performance-and-optimization.md).
+
 ## ASP.NET Core Web APIs (Minimal APIs and Controllers)
 
 Use `<Project Sdk="Microsoft.NET.Sdk.Web">` (identical to C# ASP.NET Core projects). Both Minimal APIs (`MapGet`/`MapPost`) and attribute-routed Controllers work cleanly, including **primary-constructor dependency injection**:

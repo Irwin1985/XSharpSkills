@@ -27,7 +27,7 @@ Use this skill for X# application code, modern .NET workflows, legacy modernizat
 ## References
 
 ### Start here and modern X# language
-- [csharp-to-xsharp.md](references/csharp-to-xsharp.md) — **Read first if you know C#/.NET**: Rosetta table, top 15 pitfalls, `@@` keyword escaping, and pure-X# Roslyn capability matrix.
+- [csharp-to-xsharp.md](references/csharp-to-xsharp.md) — **Read first if you know C#/.NET**: Rosetta table, top 16 pitfalls, `@@` keyword escaping, and pure-X# Roslyn capability matrix.
 - [basics.md](references/basics.md) — Entry points, namespaces, imports (`GLOBAL::`), built-in types, literals, variables, arrays/`Span<T>`, control flow, and `TRY`/`CATCH`.
 - [types-and-members.md](references/types-and-members.md) — `RECORD`, primary constructors, classes, structs, interfaces (`STATIC ABSTRACT`), modifiers, properties, indexers, extension methods (`SELF`), events, `[Attribute];`, operators, and XML docs.
 - [expressions-and-calls.md](references/expressions-and-calls.md) — Operator precedence, pattern checks (`IS [NOT]`, `ASTYPE`), nullability (`?`, `?:`, `??`, `??=`), ranges/indices, parameters (`OUT VAR`/`OUT NULL`), local functions, and tuples.
@@ -40,7 +40,8 @@ Use this skill for X# application code, modern .NET workflows, legacy modernizat
 - [projects-and-builds.md](references/projects-and-builds.md) — SDK-style `.xsproj` layouts, template discovery (`dotnet new list xs`), `dotnet` CLI / CI / Docker / `dotnet pack`, `Directory.Build.props`, all 12 X# `.editorconfig` properties, and Roslyn analyzers.
 - [compiler-options.md](references/compiler-options.md) — Complete MSBuild property and `xsc` switch reference (modern, diagnostics, and VO/FoxPro/XPP compatibility) plus `#pragma` directives.
 - [preprocessor-and-commands.md](references/preprocessor-and-commands.md) — Preprocessor directives, built-in macros (`__XSHARP3__`, `__DIALECT_*__`, `__ARRAYBASE__`), UDC commands, and `/ppo` expansion.
-- [deployment-and-debugging.md](references/deployment-and-debugging.md) — Common `XSxxxx` compiler diagnostics & fixes, compiler-generated classes/`INIT` hooks, `.rsp`/`.ppo` triage, and `dotnet publish` / cross-platform / AOT cautions.
+- [deployment-and-debugging.md](references/deployment-and-debugging.md) — Common `XSxxxx` compiler diagnostics & fixes, compiler-generated classes/`INIT` hooks, `.NET` runtime / `ThreadLocal` `RuntimeState` behavior, `.rsp`/`.ppo` triage, and `dotnet publish` / cross-platform / AOT cautions.
+- [performance-and-optimization.md](references/performance-and-optimization.md) — X# & .NET optimization levers: eliminating `/lb`, `USUAL`, `CLIPPER`, `/vo3`, `/fox2` hot-path costs, `Span<T>`/`ArrayPool<T>`/`IN` structs, RDD indexing (no Rushmore yet), and profiling.
 
 ### Dialects, runtime, data, and native interop
 - [dialects.md](references/dialects.md) — 7-dialect comparison matrix (`Core`, `XBaseNet`, `VO`, `Vulcan`, `FoxPro`, `XPP`, `Harbour`) and dialect selection guidance.

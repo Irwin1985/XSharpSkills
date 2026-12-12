@@ -56,6 +56,40 @@ For all X#-specific MSBuild properties and compiler switches (`AZ`, `AllowDot`, 
 
 For recommended greenfield modern `.xsproj` recipes and ASP.NET Core / xUnit / C# interop examples, see [modern-dotnet-patterns.md](modern-dotnet-patterns.md).
 
+## Referencing NuGet packages and Central Package Management
+
+SDK-style `.xsproj` projects use standard NuGet restore and `PackageReference` semantics (there is no GAC on `.NET 8+`):
+
+- **CLI package management**:
+  ```powershell
+  dotnet add MyApp.xsproj package Microsoft.Data.Sqlite
+  dotnet remove MyApp.xsproj package SomeOldPackage
+  dotnet list MyApp.xsproj package --include-transitive
+  ```
+- **Transitive X# runtime packages**: Referencing a dialect package (`XSharp.VO`, `XSharp.VFP`, `XSharp.XPP`, or `XSharp.Harbour`) transitively brings in `XSharp.RT` (which bundles `XSharp.RT`, `XSharp.RDD`, `XSharp.Data`, `XSharp.MacroCompiler`, and `XSharp.RT.Debugger`) and `XSharp.Core`. Avoid pinning conflicting versions of `XSharp.Core`/`XSharp.RT` separately, and keep `XSharp.*` package versions aligned with the installed X# compiler version to prevent standard-header UDC skew (`warning XS9073` / runtime `EG_NOVAR`). See [common-runtime.md](common-runtime.md#x-3-nuget-packages) for the complete package table.
+- **Central Package Management (`Directory.Packages.props`)**: Verified to work cleanly with X# 3.1 SDK projects. Place `Directory.Packages.props` at the solution root with `<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>` and `<PackageVersion Include="..." Version="..." />`, then omit `Version` from `<PackageReference>` items in each `.xsproj`.
+- **Private/local feeds & offline restore**: Configure additional feeds in a repo-local `nuget.config` (`<packageSources>`) or pass `dotnet restore --source <url-or-folder>`; never hardcode developer-machine paths inside `.xsproj`.
+- **Asset scoping & compatibility warnings**: Set `PrivateAssets="all"` on Roslyn analyzers and build-only reference packages (such as `Microsoft.NETFramework.ReferenceAssemblies`). If consuming a legacy `net4x` NuGet package on `net8.0` emits `NU1701`, test runtime behavior on `.NET 8+` before suppressing the warning.
+
+## Targeting .NET vs .NET Framework (`.xsproj` and TFMs)
+
+| Target framework (`<TargetFramework>`) | Use case | Key considerations |
+|---|---|---|
+| `net8.0` / `net9.0` / `net10.0` | Cross-platform modern .NET apps, APIs, libraries | Recommended default (`net8.0` LTS or current LTS). Supports `XSharp.Core`, `XSharp.RT`, `XSharp.VO`, `XSharp.VFP`, `XSharp.XPP`, `XSharp.Harbour`, `XSharp.VOSDKTyped`. |
+| `net8.0-windows` *(or `net10.0-windows`)* | WinForms, pure-code WPF, Windows COM / Win32 / `XSharp.VFP.UI` | Defines `WINDOWS`. Set `<EnableWindowsTargeting>true</EnableWindowsTargeting>` only if compiling on a non-Windows CI host. |
+| `net47` / `net472` / `net48` | Legacy .NET Framework hosts, untyped `XSharp.VOSDK` (`net47`), older COM/OCX/Crystal hosts | Defines `NETFRAMEWORK` and `NET472` (etc.). Add `<PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" Condition="'$(TargetFramework)' == 'net472'" />` so `dotnet build` compiles cleanly without Visual Studio targeting packs. |
+| `netstandard2.0` | Single-TFM library consumed by both `.NET Framework` and `.NET 8+` | Restricted API surface and older `LangVersion` (`7.3`). Prefer multi-targeting (`<TargetFrameworks>net472;net8.0</TargetFrameworks>`) when you want modern .NET 8+ APIs alongside `net472`. |
+
+Important `.xsproj` targeting & item rules (grounded in `XSharp.Core.targets` / `XSharp.CurrentVersion.targets` and verified via multi-target `net472;net8.0` build):
+
+- **Conditional compilation by TFM**: Use `#ifdef NET8_0_OR_GREATER` / `#ifdef NETFRAMEWORK` / `#ifdef WINDOWS` (remember X# has no `#elif`—nest `#if`/`#ifdef` inside `#else`), and conditional `<ItemGroup Condition="'$(TargetFramework)' == 'net472'">` for framework-specific packages.
+- **Bitness (`<PlatformTarget>` & `<Prefer32Bit>`)**: Default `AnyCPU` runs 64-bit on 64-bit .NET. Pin `<PlatformTarget>x86</PlatformTarget>` (or `<Prefer32Bit>true</Prefer32Bit>` on `net472` executables) whenever the app calls 32-bit in-process COM/OCX controls, 32-bit VFP FLLs, or 32-bit Advantage (`ACE32`) / Win32 DLLs; match `x64` for 64-bit native drivers (`ACE64`).
+- **Legacy `AssemblyInfo.prg` (`XS0579`)**: SDK-style projects auto-generate assembly attributes via `XsCoreGenerateAssemblyInfo`. When migrating a project that keeps an existing `Properties\AssemblyInfo.prg`, set `<GenerateAssemblyInfo>false</GenerateAssemblyInfo>` (or remove duplicate attributes from `AssemblyInfo.prg`) to avoid duplicate-attribute errors (`XS0579`).
+- **Default compile globs, resources, and `LangVersion`**:
+  - SDK projects include `**/*.prg` automatically (opt out with `<EnableDefaultCompileItems>false</EnableDefaultCompileItems>`, or exclude individual files with `<Compile Remove="Old.prg" />`).
+  - `<EmbeddedResource>` items receive manifest names `<RootNamespace>.<SubFolder>.<FileName>` (via `CreateXSharpManifestResourceName`). Native Win32 `.rc` resources must not carry a UTF-8 BOM.
+  - `XSharp.Core.targets` automatically caps `<LangVersion>` based on TFM (`7.3` on `net472` / `netstandard2.0`, `9.0` on `net8.0+`). Keep `<StartupObject>` explicit only when an executable contains multiple entry-point candidates.
+
 ## CLI build, run, and test workflow
 
 1. **Inspect first**: Read the `.xsproj` (and any `Directory.Build.props` / `Directory.Build.targets` / `.sln`) to confirm `<Dialect>`, target framework, compiler properties, conditional groups, and NuGet/project references.

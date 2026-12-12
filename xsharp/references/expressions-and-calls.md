@@ -116,7 +116,7 @@ When `NamedArgs=true` (default in Core), pass arguments by name using `:=`: `Con
 | `x AS INT` | `x` | Passed by value. |
 | `x REF INT` | `REF x` (or `@x`) | Caller passes an initialized variable by reference. |
 | `x OUT INT` | `OUT x`, `OUT VAR x`, `OUT x AS INT`, `OUT NULL` | Receives an assigned value. `OUT NULL` discards the out value (like C# `out _`). |
-| `x IN INT` | `x` or `IN x` | Read-only by-reference parameter. |
+| `x IN INT` | `x` *(do not write `IN x` at call site — `XS9002`)* | Read-only by-reference parameter (useful for passing larger `STRUCTURE` values without copying). |
 | `values PARAMS INT[]` | `1, 2, 3` or an `INT[]` | Variable number of arguments. |
 
 Note: Always write `REF x` explicitly in modern Core—omitting `REF` on an assignable variable emits `warning XS9071` and auto-adds `REF` (still mutating the caller's variable!), while passing `NULL` to a `REF` parameter fails in Core (`XS1503` / `XS1510`). In Core, `@x` can take an address (in unsafe contexts) or pass by ref with `/vo7`.

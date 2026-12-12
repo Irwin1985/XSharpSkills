@@ -89,9 +89,23 @@ ENDDEFINE
   - `SET EXACT ON` in VFP dialect ignores trailing blanks (X# 3.1); `DELETE FROM` without a `WHERE` clause deletes all rows; `SET PATH TO ... ADDITIVE` appends folders; `STRTOFILE(..., .T.)` handles missing target files.
   - **VFP9 compatibility boundary**: Do not assume identical SQL/edge-case behavior without testing (for example, explicit `CROSS JOIN` is supported as an X# extension whereas VFP9 rejects it). When verifying subtle SQL or language quirks against Visual FoxPro 9, compare exact versions, error numbers, nulls, ordering, and optimizer states.
 
-## UI and migration (`XSharp.VFP.UI`)
+## Migrating from Visual FoxPro (VFP) to X#
 
-- VFP UI classes (`Form`, `FormSet`, `Grid`, `PageFrame`, menus, `WAIT WINDOW`, `INPUTBOX`, `GETPRINTER`, `PUTFILE`, `LOCFILE`, `ON KEY LABEL`, `CursorAdapter`) live in `XSharp.VFP.UI`, a separate dependency from `XSharp.VFP`.
-- Inspect form/resource assets and exporter-generated code before modifying UI classes. `VFPXporter` outputs and `docs/Porting/VFP Port - Getting Started.md` (when an X# reference checkout is available) provide migration context; verify every behavior against the active X# release and project tests.
+### Realistic compatibility status and migration paths
+
+100% drop-in VFP9 parity is not possible due to core VFP vs .NET runtime differences, and VFP compatibility layers in X# are at different maturity levels:
+- **Mature**: X# FoxPro compiler syntax (`DEFINE CLASS`, `LPARAMETERS`, `FOR EACH`, `/fox1`–`/fox3`), `DBFVFP` RDD (DBF/CDX/FPT, VFP field types, auto-increment, NULLs, DBC commands), and core VFP commands/SQL.
+- **Actively evolving**: Built-in VFP function edge cases, `XSharp.VFP.UI` (`Form`, `FormSet`, `Grid`, `PageFrame`, menus, `CursorAdapter`, `WAIT WINDOW`, `INPUTBOX`, `GETPRINTER`, `PUTFILE`, `LOCFILE`, `ON KEY LABEL`), and VFP FRX report rendering. Always test against the installed X# release.
+
+Two pragmatic migration strategies (grounded in `VFP Port - Getting Started.md`):
+1. **Incremental / hybrid bridge (recommended for large production VFP9 apps)**: Build new business logic, HTTP/JSON clients, cryptography, and services as X# `.NET` class libraries and call them from your existing VFP9 app via COM or .NET bridge tools (e.g., `wwDotNetBridge` / `FoxBridge`), migrating standalone utilities and WinForms tools first.
+2. **Full project conversion via `VFPXporter`**: Converts PJX/VCX/SCX/MNX/FRX projects into X# solutions (X# 3.1 adds `KeepFolderStructure`, per-library projects, `WITH`/`ENDWITH` expansion, `=<`/`=>` operator normalization, and DBC metadata injection). Treat exporter output as a baseline—review UI assets (`XSharp.VFP.UI` is a separate dependency from `XSharp.VFP`) and test every form, query, and report.
+
+### VFP9 → X# porting traps to audit
+
+- **Bracketed strings and `#define`**: Unlike VFP9 (which expands `#define` macros inside `[...]`), **X#'s preprocessor does NOT expand `#define` inside `[...]` bracketed strings** (`[GREET]` stays literal `"GREET"`). Replace macro-dependent bracket strings with `"..."` + constants or explicit concatenation.
+- **No Rushmore query optimization yet**: `XSharp.RDD` does not yet implement VFP9 Rushmore optimization—unindexed `SET FILTER` / `LOCATE` scans over large tables will be linear. Use active index tags (`SET ORDER`, `SEEK`, `KEYMATCH()`, `DbSetScope`) or move heavy queries to SQL Server/SQLite/`XSharp.SQLRdd` (see [performance-and-optimization.md](performance-and-optimization.md)).
+- **32-bit FLLs, ActiveX, and OLE controls**: VFP FLL libraries cannot run natively in .NET, and 32-bit in-process ActiveX/COM controls require `<PlatformTarget>x86</PlatformTarget>` on Windows (or modern .NET replacements).
+- **Verifying VFP9 equivalence**: Never infer VFP9 runtime parity from compilation alone. When investigating subtle SQL, null, ordering, or command differences against Visual FoxPro 9, record exact versions (`VERSION(5)`), error numbers, inputs, and optimizer states (`SET OPTIMIZE`). When a local X# reference checkout is available, see `docs/Porting/VFP Port - Getting Started.md`.
 
 Verified on X# 3.1 (.NET 8, `Dialect=FoxPro`, `FOX1`/`FOX2`/`FOX3`, `AllowDot=true`, `AllowOldStyleAssignments=true`, matching X# 3.1 `XSharp.VFP` runtime).
