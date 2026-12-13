@@ -37,6 +37,27 @@ Always confirm paths in the active checkout (directory layouts evolve across rel
 | `src/SqlRdd.slnx` / `src/MacroCompiler.sln` / `src/Tools.slnx` | Focused subsystems | Avoids building unrelated VS or VOSDK assemblies. |
 | `src/Master.slnx` | Full repository | Heavy; prefer focused solutions during development. |
 
+## Working on XSharp.VFP
+
+Check both projects under `src/Runtime/` and their imported properties in the target checkout. The projects declare these settings:
+
+| Setting | `XSharp.VFP` | `XSharp.VFP.Tests` |
+|---|---|---|
+| Dialect | `XBaseNet` | `FoxPro` |
+| Case sensitivity (`CS`) | `true` | `false` |
+| Target frameworks | `net47`, `net8.0` | `net47` |
+| Explicit Fox switches | None | Only `Fox2=true` |
+| `EnforceSelf` | `true` | Check inherited defaults |
+| `NoStandardDefs` | `true` | `false` |
+
+In runtime code, match identifier casing exactly and qualify instance members with `SELF:`. When adapting a test or reproducer, rewrite FoxPro-specific syntax for XBaseNet and check which headers are available before using standard commands. In tests, keep the suite's existing switches. It enables `AllowDot` separately and does not explicitly enable `Fox1` or `Fox3`.
+
+### Review checklist
+
+- **Public signatures.** Follow the existing XML `<include>` path into `src/Docs/VfpRuntimeDocs.xml`. Match each parameter's spelling and case to its `<param name="...">` entry. For example, `AddBs` in `StringFunctions.prg` uses `cPath` under `Runtimefunctions/addbs`. Flag existing discrepancies for review before renaming a public parameter.
+- **Internal helpers.** Keep implementation helpers inside a class. For stateless helpers, follow the `INTERNAL STATIC CLASS` and `INTERNAL STATIC METHOD` pattern in `PathHelpers` or `StrConvHelpers` (`StringFunctions.prg`) and `FileHelpers` (`FileFunctions.prg`). Keep new helpers out of the global function surface.
+- **Verification.** Build the runtime for both target frameworks using the project build above without a framework filter. Run the focused regression tests below with a filter matching the change and confirm the intended tests ran. The `net47` suite leaves `net8.0` runtime behavior untested.
+
 ## Running tests cleanly
 
 1. **Targeted runtime unit tests** (fastest inner loop):
@@ -45,7 +66,7 @@ Always confirm paths in the active checkout (directory layouts evolve across rel
    dotnet test src/Runtime/XSharp.Rdd.Tests/XSharp.Rdd.Tests.xsproj
    dotnet test src/Runtime/XSharp.RT.Tests/XSharp.RT.Tests.xsproj
    ```
-   Inspect each test project's `.xsproj` first—for example, `XSharp.RT.Tests` often uses `Vulcan` dialect with `AZ=false`, while `XSharp.VFP.Tests` uses `FoxPro` dialect with `FOX1`/`FOX2`/`FOX3`.
+   Inspect each test project's `.xsproj` first. For example, `XSharp.RT.Tests` often uses the `Vulcan` dialect with `AZ=false`. See [Working on XSharp.VFP](#working-on-xsharpvfp) for the VFP suite's settings.
 2. **Compiler regression suite**:
    - Run `RunCompilertests.cmd` from the repo root (invokes `src/CompilerTests/runtests.cmd` using `Artifacts/Bin/xsc/Release/net472/xsc.exe`).
    - Logs write to `Artifacts/Tests/LogFixed.Log` (`XSFIXEDTESTS=TRUE`) and `Artifacts/Tests/LogBroken.Log` (`XSFIXEDTESTS=False`).

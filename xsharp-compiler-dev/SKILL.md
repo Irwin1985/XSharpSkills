@@ -11,6 +11,7 @@ Use this skill when working **inside an X# compiler/runtime repository checkout*
 
 1. **Read repository instructions first**: Check the checkout's root `AGENTS.md` and `src/.editorconfig` before making edits. Confirm the active branch—X# compiler/runtime development normally branches from **`dev`**, not `master`.
 2. **Locate the right subsystem**: Consult [references/repo-map-and-workflows.md](references/repo-map-and-workflows.md) to pick the narrowest solution (`Compiler.slnx`, `Runtime.slnx`, `RuntimeNet8.slnx`, `SqlRdd.slnx`, `Tools.slnx`, or `MacroCompiler.sln`) rather than building `Master.slnx` unnecessarily.
+   - Before changing `XSharp.VFP` or its tests, check the [VFP runtime settings and review checklist](references/repo-map-and-workflows.md#working-on-xsharpvfp). The runtime compiles in case-sensitive XBaseNet and the tests use FoxPro.
 3. **Follow hard repository invariants**:
    - **Roslyn isolation**: Every modification inside `src/Roslyn/` MUST stay guarded by `#if XSHARP`. Never alter Roslyn code outside `#if XSHARP` guards.
    - **Runtime ↔ compiler-test sync**: When changing runtime assemblies (`XSharp.Core`, `XSharp.RT`, `XSharp.Rdd`, `XSharp.VFP`, `XSharp.VO`, etc.), update the copied runtime assemblies in `src/CompilerTests/Runtime/` when running or submitting compiler tests.
