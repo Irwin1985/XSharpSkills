@@ -54,8 +54,20 @@ In runtime code, match identifier casing exactly and qualify instance members wi
 
 ### Review checklist
 
-- **Public signatures.** Follow the existing XML `<include>` path into `src/Docs/VfpRuntimeDocs.xml`. Match each parameter's spelling and case to its `<param name="...">` entry. For example, `AddBs` in `StringFunctions.prg` uses `cPath` under `Runtimefunctions/addbs`. Flag existing discrepancies for review before renaming a public parameter.
+- **Public signatures.** Follow the existing XML `<include>` path into `src/Docs/VfpRuntimeDocs.xml`. Match each parameter's spelling and case to its `<param name="...">` entry. For example, `AddBs` in `StringFunctions.prg` uses `cPath` under `Runtimefunctions/addbs`. Flag existing discrepancies for review before renaming a public parameter. A new function gets the `/// <include file="VfpRuntimeDocs.xml" path="Runtimefunctions/<name>/*" />` line, not its own `<summary>`. When VFP accepts alternatives for one parameter (`a | b`), use two overloads or one `USUAL` parameter, after checking in VFP which type each alternative really has.
 - **Internal helpers.** Keep implementation helpers inside a class. For stateless helpers, follow the `INTERNAL STATIC CLASS` and `INTERNAL STATIC METHOD` pattern in `PathHelpers` or `StrConvHelpers` (`StringFunctions.prg`) and `FileHelpers` (`FileFunctions.prg`). Keep new helpers out of the global function surface.
+- **The `__` prefix.** A top-level `__Xxx` function is one that a UDC or the compiler calls, such as `__VfpUnsupported` in `MiscFunctions.prg`, and it is marked `/// <exclude/>`. Don't use the prefix for implementation helpers.
+- **Unsupported commands.** A VFP command that won't be implemented compiles and does nothing: map it to `__VfpUnsupported` in `src/Common/FoxProCmd.xh` (see `CLEAR` or `LABEL`) instead of using `#error`.
+- **What VFP has and the runtime leaves out.** When a VFP list or table is copied into the runtime and some entries are left out, keep them in place, commented out, with the reason. `CodePageFunctions.prg` keeps `/* 620, */` with a note that .NET has no encoding for it. Inside a list continued with `;`, use `/* ... */ ;`, because a `//` comment breaks the continuation.
+- **Arrays.** `XSharp.VFP` arrays are 1-based. `GatherScatter.prg` switches to 0-based for one block with `#pragma options ("az", on)`, so check for that before indexing.
+- **Tests that use memvars.** A test class that touches memvars sets the dialect and registers memvar support in its static constructor, as `TallyTests.prg` does. Otherwise the test can pass or fail depending on which class ran first.
+
+  ```xsharp
+  STATIC CONSTRUCTOR
+      XSharp.RuntimeState.Dialect := XSharpDialect.FoxPro
+      RegisterFoxMemVarSupport()
+  END CONSTRUCTOR
+  ```
 - **Verification.** Build the runtime for both target frameworks using the project build above without a framework filter. Run the focused regression tests below with a filter matching the change and confirm the intended tests ran. The `net47` suite leaves `net8.0` runtime behavior untested.
 
 ## Running tests cleanly
@@ -83,5 +95,5 @@ When fixing a language syntax or semantics bug, trace the pipeline in order:
 ## Troubleshooting contributor builds
 
 - **Locked `XSCompiler.exe` / stale build server**: Run `dotnet build-server shutdown` or terminate `XSCompiler.exe` / `VBCSCompiler.exe`, or test with `-p:UseSharedCompilation=false`.
-- **Testing an in-tree dev compiler**: Set `XSharpDev` when building runtime/sample projects against your freshly built compiler, and clear `XSharpDev` before rebuilding the compiler itself.
+- **Testing an in-tree dev compiler**: Set `XSharpDev` when building runtime/sample projects against your freshly built compiler, and clear `XSharpDev` before rebuilding the compiler itself. If the runtime build fails with `XS9017: Invalid dialect XBaseNet`, the installed compiler is older than the checkout: build with the in-tree compiler.
 - **Line endings & encodings**: Follow `src/.editorconfig` (Windows `CRLF`, 4 spaces for code, 2 spaces for XML/project files, UTF-8 with BOM on code files; never add UTF-8 BOM to `.rc` resource files).
